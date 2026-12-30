@@ -1,0 +1,353 @@
+import * as T from 'three'
+import { distance, type Point } from '../map/Coordinates'
+import type { WorldIndex } from '../map/WorldIndex'
+import { elevation } from './Terrain'
+import type { Detail, RoadBatch, SurfaceName } from './RoadMeshBuilder'
+
+function texture(name: string, map = 'diff') {
+  const t = new T.TextureLoader().load(import.meta.env.BASE_URL + 'textures/' + name + '_' + map + '_1k.jpg')
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.anisotropy = 4
+  if (map === 'diff') t.colorSpace = T.SRGBColorSpace
+  return t
+}
+function painted(fn: (ctx: CanvasRenderingContext2D) => void) {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 256
+  fn(c.getContext('2d')!)
+  const t = new T.CanvasTexture(c)
+  t.colorSpace = T.SRGBColorSpace
+  t.anisotropy = 4
+  return t
+}
+function paving(name: string, tint: number, rich = true) {
+  const m = new T.MeshStandardMaterial({ map: texture(name), color: tint, side: T.DoubleSide, roughness: 0.95 })
+  if (rich) {
+    m.roughnessMap = texture(name, 'arm')
+    m.aoMap = m.roughnessMap
+    m.normalMap = texture(name, 'nor_gl')
+    m.normalScale.set(0.44, 0.44)
+  }
+  return m
+}
+
+class Materials {
+  asphalt = paving('asphalt_04', 0x90929a)
+  paving = paving('cobblestone_floor_01', 0xfbe6d4, false)
+  sidewalk = paving('concrete_pavement', 0xfff4e7)
+  gravel = paving('gravel_floor', 0x988e85, false)
+  ground = paving('concrete_pavement', 0xb7b0a6, false)
+  park = paving('rocky_terrain_02', 0xaabc8a, false)
+  paint = new T.MeshStandardMaterial({
+    map: texture('asphalt_04'),
+    side: T.DoubleSide,
+    roughness: 0.9,
+    color: new T.Color(2.7, 2.65, 2.48),
+  })
+  curb = new T.MeshLambertMaterial({ color: 0xbab0a1, side: T.DoubleSide })
+  water = new T.MeshStandardMaterial({ color: 0x46878b, roughness: 0.2, metalness: 0.35, side: T.DoubleSide })
+  steel = new T.MeshStandardMaterial({ color: 0x3b3d40, roughness: 0.38, metalness: 0.55 })
+  brass = new T.MeshStandardMaterial({ color: 0x997550, metalness: 0.58 })
+  cream = new T.MeshStandardMaterial({ color: 0xeee1c8 })
+  led = new T.MeshBasicMaterial({ color: 0xffda9e })
+  red = new T.MeshBasicMaterial({ color: 0xd63d30 })
+  green = new T.MeshBasicMaterial({ color: 0x39f5a3 })
+  blue = new T.MeshBasicMaterial({ color: 0x134ea8 })
+  amber = new T.MeshBasicMaterial({ color: 0xf89316 })
+  drain = new T.MeshLambertMaterial({
+    side: T.DoubleSide,
+    map: painted((c) => {
+      c.fillStyle = '#514b44'
+      c.fillRect(0, 0, 256, 256)
+      c.fillStyle = '#1d1d1a'
+      for (let i = 0; i < 10; i++) c.fillRect(16, 12 + i * 24, 224, 15)
+    }),
+  })
+  arrow = new T.MeshLambertMaterial({
+    side: T.DoubleSide,
+    transparent: true,
+    map: painted((c) => {
+      c.fillStyle = '#ccc6b6'
+      c.beginPath()
+      c.moveTo(128, 0)
+      c.lineTo(0, 100)
+      c.lineTo(100, 68)
+      c.lineTo(100, 256)
+      c.lineTo(156, 256)
+      c.lineTo(156, 68)
+      c.lineTo(256, 100)
+      c.fill()
+    }),
+  })
+  pool = new T.MeshBasicMaterial({
+    map: painted((c) => {
+      const grad = c.createRadialGradient(128, 128, 0, 128, 128, 128)
+      grad.addColorStop(0, '#ffcc83')
+      grad.addColorStop(0.46, '#d6844760')
+      grad.addColorStop(1, '#cc701200')
+      c.fillStyle = grad
+      c.fillRect(0, 0, 256, 256)
+    }),
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  })
+  sign = new T.MeshBasicMaterial({
+    side: T.DoubleSide,
+    map: painted((c) => {
+      c.fillStyle = '#fff'
+      c.fillRect(0, 0, 256, 256)
+      c.fillStyle = '#114591'
+      c.fillRect(7, 7, 242, 242)
+      c.fillStyle = '#fff'
+      c.beginPath()
+      c.moveTo(128, 24)
+      c.lineTo(235, 222)
+      c.lineTo(20, 222)
+      c.fill()
+      c.strokeStyle = '#181b21'
+      c.lineWidth = 14
+      c.beginPath()
+      c.arc(144, 99, 9, 0, 7)
+      c.stroke()
+      c.beginPath()
+      c.moveTo(115, 204)
+      c.lineTo(147, 158)
+      c.lineTo(128, 117)
+      c.lineTo(98, 156)
+      c.stroke()
+      c.beginPath()
+      c.moveTo(162, 206)
+      c.lineTo(126, 162)
+      c.lineTo(129, 118)
+      c.lineTo(159, 140)
+      c.stroke()
+    }),
+  })
+  constructor() {
+    const worn = texture('asphalt_02')
+    this.asphalt.onBeforeCompile = (shader) => {
+      shader.uniforms.wornRoad = { value: worn }
+      shader.fragmentShader =
+        'uniform sampler2D wornRoad;\n' +
+        shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `
+    #include <map_fragment>
+    vec3 alt=texture2D(wornRoad, vMapUv*1.46).rgb;
+    float macro=texture2D(map,vMapUv*.221).r;
+    diffuseColor.rgb*=.74+macro*1.16;
+    diffuseColor.rgb=mix(diffuseColor.rgb,alt*vec3(.56,.56,.6),smoothstep(.18,.41,macro)*.68);
+   `,
+        )
+    }
+    this.asphalt.userData.extra = worn
+  }
+  dispose() {
+    for (const m of Object.values(this) as T.Material[]) {
+      for (const t of Object.values(m)) if (t instanceof T.Texture) t.dispose()
+      m.userData.extra?.dispose()
+      m.dispose()
+    }
+  }
+}
+
+function fixtures(group: T.Group, m: Materials, items: Detail[]) {
+  const proto = {
+    pole: new T.CylinderGeometry(0.7, 1, 1, 10),
+    lamp: new T.SphereGeometry(1, 10, 8),
+    box: new T.BoxGeometry(),
+    pool: new T.PlaneGeometry().rotateX(-Math.PI / 2),
+    sign: new T.PlaneGeometry(),
+  }
+  const batches = new Map<T.Material, Map<T.BufferGeometry, T.Matrix4[]>>()
+  const basis = new T.Object3D(),
+    local = new T.Object3D()
+  function add(
+    geo: keyof typeof proto,
+    mat: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    rz = 0,
+  ) {
+    local.position.set(x, y, z)
+    local.rotation.set(0, 0, rz)
+    local.scale.set(w, h, d)
+    local.updateMatrix()
+    if (!batches.has(mat)) batches.set(mat, new Map())
+    const byGeo = batches.get(mat)!,
+      source = proto[geo]
+    if (!byGeo.has(source)) byGeo.set(source, [])
+    byGeo.get(source)!.push(new T.Matrix4().multiplyMatrices(basis.matrix, local.matrix))
+  }
+  for (const { point: q, kind, a } of items) {
+    basis.position.set(q.x, elevation(q.x, q.y), -q.y)
+    basis.rotation.y = -a
+    basis.updateMatrix()
+    if (kind === 'light') {
+      add('pole', m.steel, 0, 3.55, 0, 0.093, 7.3, 0.093)
+      add('pole', m.steel, 0, 0.68, 0, 0.2, 1.32, 0.2)
+      for (const y of [1.21, 5.65, 6.89]) add('pole', m.brass, 0, y, 0, 0.14, 0.13, 0.14)
+      const square = Math.hypot(q.x, q.y) < 137
+      for (const s of square ? [-1, 1] : [-1]) {
+        add('pole', m.steel, 0.68 * s, 6.6, 0, 0.06, 1.52, 0.061, -s * 1.14)
+        add('pole', m.steel, 1.36 * s, 7.12, 0, 0.062, 0.5, 0.062)
+        add('pole', m.steel, 1.36 * s, 7.31, 0, 0.31, 0.12, 0.31)
+        add('lamp', m.led, 1.36 * s, 7.61, 0, 0.264, 0.35, 0.264)
+        add('pole', m.steel, 1.36 * s, 7.94, 0, 0.24, 0.12, 0.24)
+        add('lamp', m.brass, 1.36 * s, 8.08, 0, 0.058, 0.14, 0.058)
+      }
+      if (square) {
+        add('box', m.steel, 0.47, 5.54, 0, 1, 0.036, 0.05)
+        for (const [i, mat] of [m.red, m.blue, m.amber].entries())
+          add('box', mat, 0.51, 5.25 - i * 0.55, 0, 0.82, 0.554, 0.024)
+      }
+      add('pool', m.pool, -2, 0.17, 0, 14, 1, 15)
+    } else if (kind === 'bridge') {
+      add('box', m.steel, 0, 0.47, 0, 0.13, 0.96, 0.13)
+      add('box', m.cream, 0, 0.77, 0, 0.14, 0.27, 3.15)
+    } else if (kind === 'bus_stop') {
+      for (const x of [-1.45, 1.45]) add('box', m.steel, x, 1.26, 0, 0.081, 2.6, 0.083)
+      add('box', m.blue, 0, 2.61, 0, 3.5, 0.16, 1.46)
+      add('box', m.brass, 0, 0.54, 0, 2.7, 0.12, 0.5)
+      add('box', m.steel, 0, 0.3, 0, 1.8, 0.6, 0.15)
+    } else if (kind === 'traffic_signals') {
+      add('pole', m.steel, 0, 1.8, 0, 0.071, 3.7, 0.071)
+      add('box', m.steel, 0, 3.49, 0, 0.44, 1.28, 0.28)
+      for (let i = 0; i < 3; i++)
+        add('lamp', i === 2 ? m.green : m.steel, 0, 3.87 - i * 0.38, 0.15, 0.146, 0.146, 0.056)
+    } else {
+      add('pole', m.steel, 0, 1.38, 0, 0.045, 2.76, 0.045)
+      add('sign', m.sign, 0, 2.86, 0.06, 0.77, 0.77, 1)
+    }
+  }
+  for (const [mat, source] of batches)
+    for (const [geo, transforms] of source) {
+      const mesh = new T.InstancedMesh(geo, mat, transforms.length)
+      mesh.castShadow = mat !== m.pool
+      transforms.forEach((t, i) => mesh.setMatrixAt(i, t))
+      group.add(mesh)
+    }
+}
+function clear(g: T.Group) {
+  for (const child of g.children)
+    if (child instanceof T.Mesh) {
+      child.geometry.dispose()
+      if (child instanceof T.InstancedMesh) child.dispose()
+    }
+  g.clear()
+}
+export class Streets {
+  readonly group = new T.Group()
+  readonly mats = new Materials()
+  private lowGround = new T.MeshLambertMaterial({ map: this.mats.ground.map, color: 0xb7b0a6 })
+  private worker = new Worker(new URL('./road.worker.ts', import.meta.url), { type: 'module' })
+  private center: Point = { x: Infinity, y: Infinity }
+  private busy = false
+  private quality = -1
+  private cheap = new Map<SurfaceName, T.MeshLambertMaterial>()
+  private current?: RoadBatch
+  private pending?: Point
+  constructor(private world: WorldIndex) {
+    this.worker.onmessage = ({ data }) => {
+      this.current = data
+      this.busy = false
+    }
+    this.worker.onerror = () => {
+      this.busy = false
+      this.quality = -1
+    }
+  }
+  update(p: Point, quality: number, night: number) {
+    this.mats.pool.opacity = night * 0.84
+    this.mats.pool.visible = night > 0.1
+    this.mats.led.color.setRGB(1 + night * 3, 0.78 + night * 2, 0.46 + night)
+    if (this.current && this.pending) {
+      if (distance(p, this.pending) < 130) {
+        this.center = this.pending
+        this.rebuild(this.current)
+      } else this.quality = -1
+      this.current = undefined
+    }
+    if (!this.busy && (distance(this.center, p) > 75 || quality !== this.quality)) {
+      const radius = quality === 2 ? 255 : quality === 0 ? 175 : 218
+      this.pending = { x: p.x, y: p.y }
+      this.quality = quality
+      this.busy = true
+      const roads = this.world.roads(p, radius + 18)
+      const areas = this.world
+        .areas(p, radius)
+        .filter((a) => ['paving', 'forest', 'park', 'water'].includes(a.kind))
+      this.worker.postMessage({ p: this.pending, roads, areas, radius, objects: this.world.objects(p, radius) })
+      if (distance(this.center, p) > 160) clear(this.group)
+    }
+  }
+  ready(p: Point) {
+    return distance(this.center, p) < 165
+  }
+  private rebuild(batch: RoadBatch) {
+    const { x, y } = this.center
+    clear(this.group)
+    const ground = new T.PlaneGeometry(680, 680, 94, 94).rotateX(-Math.PI / 2)
+    const pos = ground.getAttribute('position'),
+      uv = ground.getAttribute('uv')
+    for (let i = 0; i < pos.count; i++) {
+      const X = x + pos.getX(i),
+        Y = y - pos.getZ(i)
+      pos.setXYZ(i, X, elevation(X, Y) - 0.139, -Y)
+      uv.setXY(i, X / 6, Y / 6)
+    }
+    const base = new T.Mesh(ground, this.quality === 0 ? this.lowGround : this.mats.ground)
+    base.receiveShadow = true
+    this.group.add(base)
+    for (const key of Object.keys(batch.layers) as SurfaceName[]) {
+      const v = batch.layers[key]!,
+        uv = new Float32Array((v.length / 3) * 2)
+      const scale = key === 'sidewalk' ? 3 : key === 'park' ? 14 : key === 'paving' ? 3.5 : 5.8
+      for (let i = 0, u = 0; i < v.length; i += 3, u += 2) {
+        const x = v[i],
+          y = v[i + 1],
+          z = v[i + 2]
+        v[i + 1] = elevation(x, y) + z
+        v[i + 2] = -y
+        if (key === 'arrow' || key === 'drain') {
+          const n = (i / 3) % 6
+          uv[u] = n === 2 || n === 3 || n === 5 ? 1 : 0
+          uv[u + 1] = n === 0 || n === 2 || n === 3 ? 1 : 0
+        } else {
+          uv[u] = x / scale
+          uv[u + 1] = y / scale
+        }
+      }
+      const geo = new T.BufferGeometry()
+      geo.setAttribute('position', new T.BufferAttribute(v, 3))
+      geo.setAttribute('uv', new T.BufferAttribute(uv, 2))
+      geo.computeVertexNormals()
+      let mat: T.Material = this.mats[key]
+      if (this.quality === 0 && mat instanceof T.MeshStandardMaterial) {
+        if (!this.cheap.has(key)) {
+          const flat = new T.MeshLambertMaterial({ map: mat.map, color: mat.color, side: T.DoubleSide })
+          if (flat.map) flat.map.anisotropy = 1
+          this.cheap.set(key, flat)
+        }
+        mat = this.cheap.get(key)!
+      }
+      const mesh = new T.Mesh(geo, mat)
+      mesh.receiveShadow = true
+      this.group.add(mesh)
+    }
+    fixtures(this.group, this.mats, batch.details)
+  }
+  dispose() {
+    this.worker.terminate()
+    this.cheap.forEach((m) => m.dispose())
+    clear(this.group)
+    this.lowGround.dispose()
+    this.mats.dispose()
+  }
+}

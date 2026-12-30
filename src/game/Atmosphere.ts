@@ -1,0 +1,182 @@
+import * as T from 'three'
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
+import { distance, type Point } from '../map/Coordinates'
+import { horizonProfile, elevation } from './Terrain'
+export const times = ['Morning', 'Golden Hour', 'Dusk', 'Night'] as const
+export type Time = (typeof times)[number]
+const lighting = {
+  Morning: {
+    night: 0,
+    fog: 0xd4dbdf,
+    sun: 0xffedd0,
+    ambient: 0xd4e5ff,
+    ground: 0xb79d8a,
+    dir: [62, 54, -22],
+    direct: 2.4,
+    sky: 1.3,
+    saturation: 0,
+    env: 0.52,
+  },
+  'Golden Hour': {
+    night: 0,
+    fog: 0xf2c5a2,
+    sun: 0xffb975,
+    ambient: 0xb6ceff,
+    ground: 0xc18a63,
+    dir: [-70, 34, 30],
+    direct: 3.05,
+    sky: 1.23,
+    saturation: 1,
+    env: 0.39,
+  },
+  Dusk: {
+    night: 0.58,
+    fog: 0xbe8589,
+    sun: 0xff8854,
+    ambient: 0x9aabff,
+    ground: 0xbf7566,
+    dir: [-54, 12, 46],
+    direct: 1.1,
+    sky: 0.88,
+    saturation: 1,
+    env: 0.29,
+  },
+  Night: {
+    night: 1,
+    fog: 0x19243b,
+    sun: 0x92b9ff,
+    ambient: 0xa1c2ff,
+    ground: 0x826760,
+    dir: [-36, 47, 8],
+    direct: 0.4,
+    sky: 0.38,
+    saturation: 0.36,
+    env: 0.105,
+  },
+}
+export class Atmosphere {
+  private ambient = new T.HemisphereLight()
+  private sun = new T.DirectionalLight()
+  private fog = new T.FogExp2(0xffdec5, 0.005)
+  private t = new T.Color()
+  private profile = new T.DataTexture(new Uint8Array(2048 * 4), 2048, 1)
+  private hdr = new HDRLoader().load(import.meta.env.BASE_URL + 'textures/belfast_sunset_puresky_2k.hdr')
+  private env = new T.DataTexture(new Uint16Array(768 * 1024 * 4), 768, 1024, T.RGBAFormat, T.HalfFloatType)
+  private last: Point = { x: Infinity, y: Infinity }
+  night = 0
+  private first = true
+  private uniforms = {
+    sky: { value: this.hdr },
+    range: { value: this.profile },
+    haze: { value: this.fog.color },
+    night: { value: 0 },
+    warm: { value: 0 },
+    ray: { value: new T.Matrix4() },
+  }
+  private material = new T.ShaderMaterial({
+    uniforms: this.uniforms,
+    depthWrite: false,
+    side: T.DoubleSide,
+    vertexShader: `
+    uniform mat4 ray;
+    varying vec3 v;
+    void main(){
+      v=transpose(mat3(viewMatrix))*(ray*vec4(position.xy,1.,1.)).xyz;
+      gl_Position=vec4(position.xy,1.,1.);
+    }
+  `,
+    fragmentShader: `
+    varying vec3 v;
+    uniform sampler2D sky, range;
+    uniform float night,warm;
+    uniform vec3 haze;
+    void main(){
+      vec3 d=normalize(v);
+      float u=atan(d.x,-d.z)/6.2831853;
+      vec2 uv=vec2(fract(u+.30),.501+asin(max(0.,d.y))/.31415927e1);
+      vec3 raw=texture2D(sky,uv).rgb;
+      vec3 c=raw/(raw+.88);
+      c=mix(c*vec3(.66,.94,1.19),c*vec3(1.16,.81,.57),warm*(1.-smoothstep(.11,.44,d.y)*.62));
+      c=mix(c,vec3(.011,.021,.074)+.014*c,night*night);
+      c=mix(c,haze, .60*exp(-max(0.,d.y)*6.));
+      vec4 ridge=texture2D(range,vec2(fract(u+.5/2048.),.5));
+      float y=ridge.r*.249-.05-d.y;
+      float snow=smoothstep(.60,.76,ridge.g-max(0.,y)*ridge.b*11.);
+      vec3 color=mix(vec3(.17,.167,.244),vec3(.97,.877,.81),snow)*(.73+ridge.a*.75);
+      color*=1.-night*.88;
+      c=mix(c,mix(haze,color,.69-ridge.b*.39),smoothstep(-.001,.001,y));
+      if(d.y<-.012)c=haze;
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }`,
+  })
+  private dome = new T.Mesh(new T.PlaneGeometry(2, 2), this.material)
+  constructor(private scene: T.Scene) {
+    this.profile.magFilter = this.profile.minFilter = T.LinearFilter
+    this.profile.wrapS = T.RepeatWrapping
+    this.env.mapping = T.CubeUVReflectionMapping
+    this.env.magFilter = this.env.minFilter = T.LinearFilter
+    this.env.needsUpdate = true
+    void fetch(import.meta.env.BASE_URL + 'textures/reflection.bin')
+      .then(async (r) => {
+        if (!r.ok || !r.body) return
+        const bytes = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+        if (bytes.byteLength === 768 * 1024 * 8) {
+          this.env.image.data!.set(new Uint16Array(bytes))
+          this.env.needsUpdate = true
+        }
+      })
+      .catch(() => {
+        /* Keep direct and hemisphere lighting when the probe is unavailable. */
+      })
+    this.scene.environment = this.env
+    scene.fog = this.fog
+    this.dome.frustumCulled = false
+    this.dome.renderOrder = -100
+    this.sun.shadow.camera.left = this.sun.shadow.camera.bottom = -46
+    this.sun.shadow.camera.top = this.sun.shadow.camera.right = 46
+    this.sun.shadow.camera.far = 185
+    this.sun.shadow.camera.updateProjectionMatrix()
+    this.sun.shadow.mapSize.set(1024, 1024)
+    this.sun.shadow.normalBias = 0.032
+    this.sun.shadow.bias = -0.00024
+    scene.add(this.ambient, this.sun, this.sun.target, this.dome)
+  }
+  update(p: Point, time: Time, dt: number, quality: number, cam: T.Camera) {
+    this.uniforms.ray.value.copy(cam.projectionMatrixInverse)
+    if (distance(p, this.last) > 450) {
+      this.last = { x: p.x, y: p.y }
+      this.profile.image.data!.set(horizonProfile(p))
+      this.profile.needsUpdate = true
+    }
+    const f = this.first ? 1 : 1 - Math.exp(-dt * 3.8)
+    this.first = false
+    const lerp = (a: number, b: number) => a + (b - a) * f
+    const light = lighting[time]
+    this.night = this.uniforms.night.value = lerp(this.night, light.night)
+    this.uniforms.warm.value = lerp(this.uniforms.warm.value, light.saturation)
+    this.fog.color.lerp(this.t.setHex(light.fog), f)
+    this.fog.density = [0.005, 0.0047, 0.0044][quality]
+    this.scene.environmentIntensity = lerp(this.scene.environmentIntensity, light.env)
+    this.ambient.color.lerp(this.t.setHex(light.ambient), f)
+    this.ambient.groundColor.lerp(this.t.setHex(light.ground), f)
+    this.ambient.intensity = lerp(this.ambient.intensity, light.sky)
+    this.sun.color.lerp(this.t.setHex(light.sun), f)
+    this.sun.intensity = lerp(this.sun.intensity, light.direct)
+    const [x, y, z] = light.dir
+    this.sun.target.position.set(p.x, elevation(p.x, p.y), -p.y)
+    this.sun.position.copy(this.sun.target.position)
+    this.sun.position.x += x
+    this.sun.position.y += y
+    this.sun.position.z += z
+    this.sun.castShadow = quality > 0
+  }
+  dispose() {
+    this.dome.geometry.dispose()
+    this.material.dispose()
+    this.hdr.dispose()
+    this.env.dispose()
+    this.profile.dispose()
+    this.sun.shadow.dispose()
+  }
+}

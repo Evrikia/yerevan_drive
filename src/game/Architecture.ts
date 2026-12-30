@@ -1,0 +1,321 @@
+import * as THREE from 'three'
+import type { Area, WorldIndex } from '../map/WorldIndex'
+import { contains, project } from '../map/WorldIndex'
+import { distance, type Point } from '../map/Coordinates'
+import { elevation } from './Terrain'
+import { Face, Massing, random, tone } from './FacadeGeometry'
+import { FacadeMaterials } from './FacadeMaterials'
+import { decorate, landscapes, monuments } from './Monuments'
+
+const palette = [
+  0xe9b49a, 0xf2c3a6, 0xe7b89d, 0xffdac2, 0xf6c4b7, 0xffdbb0, 0xdea389, 0xe3bb9f, 0xf8ead6, 0xeed7c0,
+]
+const concrete = [0xc7beb5, 0xe6dcd2, 0xc7b6ad, 0xddccb9, 0xd9c5b2, 0xbbab96, 0xf5e5d6, 0xddd5c8]
+const bayColors = [0xecddca, 0xcacdcc, 0xffede0, 0xded8ce]
+function hash(id: string) {
+  let h = 23
+  for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) | 0
+  return h >>> 0
+}
+function middle(a: Area) {
+  const ring = a.rings[0]
+  let x = 0,
+    y = 0
+  for (const p of ring) {
+    x += p.x
+    y += p.y
+  }
+  return { x: x / ring.length, y: y / ring.length }
+}
+
+function balcony(f: Face, x: number, y: number, w: number, c: number) {
+  f.box(x, y - 0.12, w, 0.22, 1.19, 1.3, c)
+  f.box(x, y + 0.12, w, 0.68, 1.12, 0.12, tone(c, 0.72))
+  f.box(x, y + 0.92, w, 0.085, 1.18, 0.18, 0x403939)
+  for (const s of [-1, 1]) {
+    f.box(x + s * (w * 0.5 - 0.06), y + 0.09, 0.13, 0.85, 1.1, 1.14, tone(c, 0.85))
+  }
+}
+
+function facade(
+  f: Face,
+  h: number,
+  min: number,
+  seed: number,
+  c: number,
+  detail: number,
+  retail: boolean,
+  airport: boolean,
+  modern: boolean,
+) {
+  if (f.len < 1.82 || h - min < 1.6) return
+  const R = random(seed),
+    floors = Math.max(1, Math.round((h - min) / (modern ? 3.65 : 3.25)))
+  const step = (h - min) / floors
+  const count = Math.max(1, Math.round(f.len / (modern ? 4.42 : 3.35)))
+  const bay = f.len / count
+  const style = airport ? 6 : Math.floor(R() * 8)
+  const trim = tone(c, 0.81)
+  if (detail > 0 && f.len > 3) {
+    f.box(f.len * 0.5, h - 0.38, f.len + 0.16, 0.38, 0.4, 0.64, trim)
+    if (!min) f.panel(f.len * 0.5, -1, f.len, 1.54, 0.021, tone(c, 0.32))
+    if (retail) f.box(f.len * 0.5, step - 0.14, f.len, 0.17, 0.59, 0.82, trim)
+  }
+  for (let j = 0; j < count; j++) {
+    const x = (j + 0.5) * bay,
+      balconies = !airport && floors > 2 && R() < (modern ? 0.59 : 0.29)
+    for (let i = 0; i < floors; i++) {
+      const shop = i === 0 && retail
+      const y = min + i * step
+      const width = bay * (airport ? 0.974 : shop ? 0.89 : modern ? 0.64 : 0.54)
+      const zinc = shop ? 8 + Math.floor(R() * 4) : style
+      const z = airport ? 0.12 : 0.086
+      const s = y + (shop ? 0.06 : airport ? 0.02 : 0.21) * step
+      const t = (shop ? 0.91 : airport ? 0.97 : modern ? 0.68 : 0.61) * step
+      const lit = R() < (shop ? 0.81 : 0.25)
+      f.panel(
+        x,
+        s,
+        width,
+        t,
+        z,
+        airport && R() < 0.13 ? 0xff8642 : bayColors[Math.floor(R() * 4)],
+        lit ? f.m.lit : f.m.glass,
+        zinc,
+      )
+      if (!detail || airport) continue
+      if (i > 0 && balconies && detail === 2) balcony(f, x, y + 0.17, bay * 0.92, trim)
+      else if (detail === 2 || (modern && i < 4)) f.box(x, s - 0.094, width + 0.27, 0.13, 0.22, 0.29, trim)
+      if (detail === 2 && i < 4) {
+        for (const n of [-1, 1]) f.box(x + n * (width / 2 + 0.06), s, 0.14, t, 0.17, 0.19, trim)
+        f.box(x, s + t, width + 0.35, 0.11, 0.24, 0.29, trim)
+        if (!shop && R() < 0.063 && bay > 2.72) {
+          f.box(x + width * 0.53, s - 0.46, 0.72, 0.42, 0.32, 0.34, 0xb4ad9f)
+          f.panel(x + width * 0.53, s - 0.41, 0.56, 0.32, 0.35, 0x635f59)
+        }
+      }
+    }
+  }
+}
+
+function building(m: Massing, a: Area, lod: number) {
+  const spec = monuments[a.id]
+  const center = middle(a)
+  const seed = hash(a.id),
+    old = Math.hypot(center.x, center.y) < 1700
+  const modern = distance(center, { x: 134, y: 470 }) < 217 && a.height >= 19
+  const airport = a.id === 'w26374409' || a.id === 'w371822640'
+  const colors = old ? palette : concrete
+  const tint = spec ? spec[1] : a.color ? Number.parseInt(a.color.slice(1), 16) : colors[seed % colors.length]
+  const datum = elevation(center.x, center.y)
+  const top = spec ? spec[0] : a.height
+  m.ground(datum)
+  const wallColor = tone(tint, 1.3)
+  const retail =
+    !a.minHeight && !spec && a.height > 5 && (modern || a.use === 'retail' || (seed % 4 === 1 && old))
+  const rings = a.rings.map((ring, k) => {
+    const v = ring.map(({ x, y }) => new THREE.Vector2(x, y))
+    if (THREE.ShapeUtils.isClockWise(v) === (k === 0)) v.reverse()
+    return v
+  })
+  const triangles = THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1))
+  const flat = rings.flat()
+  const roofColor = old && seed % 5 === 3 ? 0x98594a : 0x8d7f72
+  for (const [i, j, k] of triangles)
+    m.solid.tri(
+      [flat[i].x, top, -flat[i].y],
+      [flat[j].x, top, -flat[j].y],
+      [flat[k].x, top, -flat[k].y],
+      undefined,
+      roofColor,
+    )
+  for (const ring of rings)
+    for (let i = 0; i < ring.length; i++) {
+      const A = ring[i],
+        B = ring[(i + 1) % ring.length]
+      if (A.distanceToSquared(B) < 0.001) continue
+      const f = new Face(m, A, B)
+      // Foundation skirts extend to the lower end of the sampled ground.
+      const floor = a.minHeight || Math.min(0, elevation(A.x, A.y) - datum, elevation(B.x, B.y) - datum) - 0.74
+      f.panel(f.len * 0.5, floor, f.len, top - floor, 0, wallColor, m.stone, -1, 0.58)
+      if (spec && !airport) {
+        const square = distance(f.at(f.len / 2), { x: 2, y: 0 })
+        if (
+          (square < 116 && f.len < 11) ||
+          a.id === 'w446861635' ||
+          (a.id === 'r17797379' && A.x < -380) ||
+          (a.id === 'r20960090' && A.x < 725) ||
+          (a.id === 'r2983284' && A.y < 128 && A.x < 130) ||
+          (a.id === 'w482593803' && A.x < 156 && A.y > 0)
+        )
+          continue
+      }
+      facade(f, top, a.minHeight, seed + i * 137, tint, lod, retail, airport, modern)
+    }
+  if (spec) decorate(m, a.id)
+}
+
+function clearGroup(g: THREE.Group) {
+  for (const m of g.children) {
+    if (m instanceof THREE.Mesh) m.geometry.dispose()
+    if (m instanceof THREE.InstancedMesh) m.dispose()
+  }
+  g.clear()
+}
+
+// The common tree mesh carries its own branch topology. Instances vary in
+// width, height, leaf colour and orientation without per-tree draw calls.
+function grove(world: WorldIndex, g: THREE.Group, p: Point, q: number, materials: FacadeMaterials) {
+  const r = [146, 218, 258][q]
+  const candidates: Point[] = world.objects(p, r).filter((t) => t.kind === 'tree')
+  // Fill sparse areas of mapped woods where individual OSM trees are absent.
+  for (let x = Math.floor((p.x - r) / 14); x <= (p.x + r) / 14; x++)
+    for (let y = Math.floor((p.y - r) / 14); y <= (p.y + r) / 14; y++) {
+      const R = random(x * 8737 + y * 11213),
+        a = { x: x * 14 + R() * 11, y: y * 14 + R() * 11 }
+      if (distance(p, a) > r || distance(a, { x: -1527, y: 312 }) < 134) continue
+      if (
+        world
+          .areas(a, 0)
+          .some((b) => (b.kind === 'forest' || (b.kind === 'park' && R() > 0.34)) && contains(a, b.rings))
+      )
+        candidates.push(a)
+    }
+  const accepted: Point[] = []
+  for (const a of candidates) {
+    if (distance(p, a) > r || (Math.abs(a.x - 253) < 28 && a.y > 1395 && a.y < 1690)) continue
+    if (
+      world
+        .roads(a, 2)
+        .some((road) =>
+          road.points.some((b, j) => j && project(a, road.points[j - 1], b).distance < road.width * 0.5 + 0.68),
+        )
+    )
+      continue
+    if (world.areas(a, 0).some((v) => (v.kind === 'building' || v.kind === 'water') && contains(a, v.rings)))
+      continue
+    accepted.push(a)
+  }
+  if (!accepted.length) return
+  const m = new Massing()
+  const f = new Face(m, { x: 0, y: 0 }, { x: 1, y: 0 })
+  f.column(0, -0.23, 0.175, 4.35, 0, 0x675442, 0.079, 0.06, 7)
+  const count = q === 0 ? 6 : q === 1 ? 10 : 14
+  for (let j = 0; j < count; j++) {
+    const a = j * 2.39996323,
+      d = Math.cos(a),
+      n = Math.sin(a)
+    const branch = new Face(m, { x: 0, y: 0 }, { x: d, y: n })
+    const h = 2.26 + (3 * j) / count
+    if (j < (q === 0 ? 2 : 5)) branch.column(0, 1.78 + j * 0.12, 0.085, 1.64, 0, 0x564938, 0.025, 1.09, 5)
+    const w = 2.3 - (0.73 * j) / count
+    const make = (x: number, y: number, z: number) => branch.v(x, y, z)
+    m.plants.tri(
+      make(0.04, h, -w * 0.56),
+      make(0.04, h, w * 0.56),
+      make(w * 0.89, h + 3.22, w),
+      make(w * 0.89, h + 3.22, -w),
+      0xffffff,
+      3.3,
+      3.3,
+      -1,
+      0.35,
+    )
+  }
+  materials.build(g, m)
+  const meshes = g.children.slice() as THREE.Mesh[]
+  g.clear()
+  for (const mesh of meshes) {
+    const instances = new THREE.InstancedMesh(mesh.geometry, mesh.material, accepted.length)
+    const mat = new THREE.Matrix4()
+    const color = new THREE.Color(),
+      size = new THREE.Vector3()
+    accepted.forEach((v, i) => {
+      const R = random((v.x * 12535 + v.y * 73859) | 0)
+      const tall = R() > 0.83,
+        k = R() * 0.5 + 0.68
+      const w = k * (tall ? 0.65 : 1.12),
+        h = k * (tall ? 1.72 : 1.08)
+      mat
+        .makeRotationY(R() * Math.PI * 2)
+        .scale(size.set(w, h, w))
+        .setPosition(v.x, elevation(v.x, v.y), -v.y)
+      instances.setMatrixAt(i, mat)
+      if (mesh.material === materials.tree)
+        instances.setColorAt(
+          i,
+          color.setHex([0x90ad7e, 0xe3c762, 0xc6cf9d, 0x7aa585, 0xb8c38d][Math.floor(R() * 5)]),
+        )
+    })
+    instances.castShadow = true
+    instances.receiveShadow = true
+    g.add(instances)
+  }
+}
+
+type Chunk = { group: THREE.Group; key: string }
+export class Architecture {
+  readonly group = new THREE.Group()
+  private materials = new FacadeMaterials()
+  private chunks = new Map<string, Chunk>()
+  private woods = new THREE.Group()
+  private special = new THREE.Group()
+  private anchor?: Point
+  private quality = -1
+  constructor(private world: WorldIndex) {
+    this.group.add(this.woods, this.special)
+  }
+  update(p: Point, quality: 0 | 1 | 2, night: number) {
+    this.materials.setNight(night)
+    if (this.anchor && this.quality === quality && distance(p, this.anchor) < 48) return
+    this.anchor = { x: p.x, y: p.y }
+    this.quality = quality
+    this.materials.setQuality(quality)
+    const next = new Map<string, Area[]>()
+    const r = [236, 298, 340][quality]
+    for (const a of this.world.areas(p, r)) {
+      if (a.kind !== 'building' || !a.rings[0]?.length) continue
+      const center = middle(a)
+      const x = Math.round(center.x / 132),
+        y = Math.round(center.y / 132)
+      const dist = distance(p, { x: x * 132, y: y * 132 })
+      if (dist > r + 75 && !monuments[a.id]) continue
+      const tier = dist < (quality === 0 ? 83 : 119) ? 2 : dist < (quality === 0 ? 152 : 198) ? 1 : 0
+      const id = x + ',' + y + ',' + tier
+      if (!next.has(id)) next.set(id, [])
+      next.get(id)!.push(a)
+    }
+    for (const [id, chunk] of this.chunks) {
+      if (next.has(id)) continue
+      clearGroup(chunk.group)
+      this.group.remove(chunk.group)
+      this.chunks.delete(id)
+    }
+    for (const [id, areas] of next) {
+      const key = quality + ':' + areas.map((a) => a.id).join('/')
+      const old = this.chunks.get(id)
+      if (old?.key === key) continue
+      const group = old?.group ?? new THREE.Group()
+      if (old) clearGroup(group)
+      else this.group.add(group)
+      const m = new Massing()
+      for (const area of areas) building(m, area, Number(id.split(',')[2]))
+      this.materials.build(group, m)
+      this.chunks.set(id, { group, key })
+    }
+    clearGroup(this.woods)
+    grove(this.world, this.woods, p, quality, this.materials)
+    clearGroup(this.special)
+    const m = new Massing()
+    landscapes(m, p)
+    this.materials.build(this.special, m)
+  }
+  dispose() {
+    this.materials.dispose()
+    for (const chunk of this.chunks.values()) clearGroup(chunk.group)
+    this.chunks.clear()
+    clearGroup(this.woods)
+    clearGroup(this.special)
+    this.group.clear()
+  }
+}

@@ -7,7 +7,8 @@ const mode = process.argv[2] || 'smoke'
 const folder = process.env.CAPTURES || 'test-results'
 mkdirSync(folder, { recursive: true })
 const base = process.env.BASE_PATH || '/'
-const server = await createServer({ base, server: { port: 5177, host: '127.0.0.1', strictPort: true } })
+const port = Number(process.env.TEST_PORT || 5177)
+const server = await createServer({ base, server: { port, host: '127.0.0.1', strictPort: true } })
 await server.listen()
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
@@ -53,7 +54,7 @@ if (process.env.LIVE_CURL) {
     }
   })
 }
-const goto = 'http://127.0.0.1:5177' + base
+const goto = 'http://127.0.0.1:' + port + base
 await page.addInitScript(
   (q) => localStorage.setItem('yerevan-drive:v1', JSON.stringify({ quality: q })),
   quality,
@@ -99,7 +100,52 @@ try {
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => window.drive.playing())
   await page.waitForTimeout(1500)
-  if (mode === 'bench') {
+  if (mode === 'replay') {
+    // Pause real-time integration. Advance the actual game in small input
+    // steps between sampled frames, so software WebGL can replay a long drive.
+    await action('pause')
+    await page.evaluate(async () => {
+      const { routeDriver } = await import('/tests/unit/route-driver.ts')
+      window.routeStep = routeDriver(window.drive.game)
+    })
+    for (const metres of [44, 76, 116, 184, 269, 342, 510, 682, 705, 750]) {
+      const sample = await page.evaluate(async (target) => {
+        const d = window.drive
+        const result = await window.routeStep(target)
+        d.camera.reset = true
+        return { x: d.game.current.x, y: d.game.current.y, ...result }
+      }, metres)
+      assert.ok(sample.distanceMetres >= metres && sample.offRoad === 0)
+      console.log('sample', sample)
+      await page.waitForFunction(() => {
+        const d = window.drive,
+          roads = d.layer.streets
+        return (
+          !d.camera.reset &&
+          !roads.busy &&
+          !roads.current &&
+          Math.hypot(roads.center.x - d.game.current.x, roads.center.y - d.game.current.y) <= 75
+        )
+      })
+      await snapshot('drive-' + metres)
+    }
+    for (const reverse of [false, true]) {
+      await page.evaluate((reverse) => {
+        const { game } = window.drive
+        const input = { gas: false, brake: true, left: false, right: false, drift: false, horn: false }
+        for (let i = 0; i < (reverse ? 50 : 1); i++) game.advance(0.05, input, 'Sports Coupe')
+      }, reverse)
+      await page.waitForFunction((reverse) => {
+        const { game, layer } = window.drive
+        const { stop, back } = layer.car
+        return reverse
+          ? game.current.speed < 0 && back.emissiveIntensity > 1 && stop.emissiveIntensity < 1
+          : game.current.braking && stop.emissiveIntensity > 1 && back.emissiveIntensity < 1
+      }, reverse)
+      await snapshot(reverse ? 'reversing' : 'braking')
+    }
+    console.log('PASS continuous simulation through a tile boundary and brake and reverse lamps')
+  } else if (mode === 'bench') {
     await page.waitForTimeout(5000)
     await page.keyboard.down('w')
     const report = await page.evaluate(
@@ -180,7 +226,11 @@ try {
       left = await page.locator('[data-held=left]').boundingBox()
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
-    const pts = [gas, left].map(({ x, y, width, height }, id) => ({ x: x + width / 2, y: y + height / 2, id }))
+    const pts = [gas, left].map(({ x, y, width, height }, id) => ({
+      x: x + width / 2,
+      y: y + height / 2,
+      id,
+    }))
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts })
     await page.waitForFunction(() => window.drive.input.values.left && window.drive.input.values.gas)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
@@ -208,10 +258,18 @@ try {
     await page.keyboard.down('s')
     await page.waitForFunction(() => window.drive.game.current.speed < 0)
     await page.keyboard.up('s')
+    await page.keyboard.down('h')
+    assert.equal(await page.evaluate(() => window.drive.input.values.horn), true)
+    await page.keyboard.up('h')
     for (const key of ['l', 'c', 'c', 'c', 'm', 'v', 'r']) await page.keyboard.press(key)
     await wait()
     assert.equal(await page.evaluate(() => window.drive.game.current.speed), 0)
     await action('settings')
+    for (const quality of ['Medium', 'High', 'Auto', 'Low']) {
+      await page.locator('[data-act="quality:' + quality + '"]').click()
+      assert.equal(await page.evaluate(() => window.drive.prefs.quality), quality)
+    }
+    console.log('PASS graphics presets')
     await page.locator('[data-act="model:SUV"]').click()
     await page.locator('[data-act="time:Night"]').click()
     await page.keyboard.press('Escape')
@@ -240,13 +298,28 @@ try {
     })
     assert.equal(await page.evaluate(() => window.drive.playing()), false)
     await action('close')
+    if (mode === 'all') {
+      // Evict the airport from the bounded LRU cache after the captures.
+      await page.evaluate(async () => {
+        const { world, game } = window.drive
+        await world.load({ x: 3120, y: 3120 })
+        await world.load({ x: 3120, y: -3120 })
+        await world.load(game.current)
+      })
+    }
     await page.route('**/data/-12_-4.bin', (r) => r.abort())
     await action('travel:7')
-    if (mode !== 'all') await page.locator('#alert').waitFor({ state: 'visible', timeout: 15000 })
+    await page.locator('#alert').waitFor({ state: 'visible', timeout: 30000 })
+    assert.match(await page.locator('#alert').textContent(), /Restored your safe position/)
     await page.unroute('**/data/-12_-4.bin')
-    if (await page.locator('#alert').isVisible()) await page.locator('#alert button').click()
+    await page.locator('#alert button').click()
     await wait()
+    assert.ok(await page.evaluate(() => window.drive.game.current.x < -9000))
+    console.log('PASS blur, interrupted travel and retry')
+  }
+  if (mode === 'smoke' || mode === 'all' || mode === 'recovery') {
     if (!process.env.SKIP_CONTEXT) {
+      const safe = await page.evaluate(() => window.drive.game.safe)
       await page.evaluate(() => {
         const gl = window.drive.map.getCanvas().getContext('webgl2')
         const ext = gl.getExtension('WEBGL_lose_context')
@@ -260,6 +333,10 @@ try {
       await page.waitForFunction(() => window.restored === true)
       await wait()
       await page.waitForFunction(() => window.drive.playing())
+      const actual = await page.evaluate(() => window.drive.game.current)
+      assert.ok(Math.hypot(actual.x - safe.x, actual.y - safe.y) < 1)
+      assert.ok(Math.cos(actual.heading - safe.heading) > 0.99984)
+      assert.equal(actual.speed, 0)
       console.log('PASS WebGL recovery')
     }
     if (process.env.LIVE_CURL) assert.ok(tiles > 0)

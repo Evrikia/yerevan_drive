@@ -1,0 +1,26 @@
+{
+  "browser": "156.0.8078.79",
+  "width": 900,
+  "height": 540,
+  "quality": "Low",
+  "elapsedMs": 60960.09999999851,
+  "frames": 81,
+  "medianFPS": 1.0714668381013575,
+  "p95ms": 2066.5,
+  "pixelRatio": 0.88,
+  "buffer": [
+    792,
+    475
+  ],
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "distanceM": 42.986132209201116,
+  "stats": {
+    "geometries": 67,
+    "textures": 19,
+    "frame": 52,
+    "calls": 80,
+    "triangles": 209988,
+    "points": 0,
+    "lines": 0
+  }
+}

@@ -24,7 +24,7 @@ Open the URL printed by Vite. Press **Start Driving** or Enter. The bundled terr
 | Chase, overview, hood | C | Camera |
 | Headlights, horn, sound | L, hold H, M | Lamp, hold horn, speaker |
 | Recover, toggle mini-map | R, V | Reset, tap map or use Settings |
-| Travel, pause or close | B, Escape | Map pin menu, pause / close |
+| Travel, pause or close | B, Escape | Map menu, pause / close |
 | Vehicle, lighting, graphics, sound, radar | Tab to Settings | Gear |
 | Copy a location | Tab to Share | Share or pause menu |
 
@@ -43,13 +43,15 @@ The last command serves the static output in `dist/`. Run browser checks separat
 
 ```sh
 npm run live
+node tests/browser/production.mjs
 npm run smoke
 npm run mobile
+WIDTH=640 HEIGHT=390 node tests/browser/smoke.mjs replay
 WIDTH=900 HEIGHT=540 QUALITY=Low npm run captures
 WIDTH=900 HEIGHT=540 QUALITY=Low npm run bench
 ```
 
-The browser harness starts a Vite test server. Its inspection controls are excluded from standard production builds. Captures and benchmark JSON default to `test-results/`. Set `CAPTURES` to change the folder. For a test network where curl trusts the HTTPS proxy and Chromium does not, `LIVE_CURL=1` routes OpenFreeMap requests through system curl with TLS verification. The production game always uses browser networking. The 60-second benchmark holds W after warm-up. It measures animation frame intervals, including stalls, and records actual distance traveled. Use an otherwise idle machine.
+Run the production check after building with the default relative base. It serves the actual dist directory at both / and /city/ to verify the location link and worker paths. The other browser checks start a Vite test server. Its inspection controls are excluded from standard production builds. Captures and benchmark JSON default to `test-results/`. Set `CAPTURES` to change the folder and `TEST_PORT` to select another local test port. Replay samples a 750 m continuous simulation with a brake and reverse check. Run `node tests/browser/smoke.mjs all` for combined captures, touch controls and recovery. For a test network where curl trusts the HTTPS proxy and Chromium does not, `LIVE_CURL=1` routes OpenFreeMap requests through system curl with TLS verification. The production game always uses browser networking. The 60-second benchmark holds W after warm-up. It measures animation frame intervals, including stalls, and records actual distance traveled. Use an otherwise idle machine.
 
 ## Deployment
 

@@ -111,6 +111,32 @@ export class Atmosphere {
     }`,
   })
   private dome = new T.Mesh(new T.PlaneGeometry(2, 2), this.material)
+  // The streamed extrusions use the map's horizontal datum. Blend their
+  // bases into the same haze as the DEM when looking down across a slope.
+  // Depth testing keeps foreground geometry and the road unobstructed.
+  private distanceHaze = new T.Mesh(
+    new T.CylinderGeometry(210, 210, 128, 48, 1, true),
+    new T.ShaderMaterial({
+      uniforms: { haze: this.uniforms.haze },
+      transparent: true,
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader: `
+        varying float height;
+        void main() {
+          height = position.y;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`,
+      fragmentShader: `
+        varying float height;
+        uniform vec3 haze;
+        void main() {
+          float strength = (1. - smoothstep(-1., 18., height)) * smoothstep(-60., -28., height);
+          gl_FragColor = vec4(haze, strength * .96);
+          #include <colorspace_fragment>
+        }`,
+    }),
+  )
   constructor(private scene: T.Scene) {
     this.profile.magFilter = this.profile.minFilter = T.LinearFilter
     this.profile.wrapS = T.RepeatWrapping
@@ -140,7 +166,8 @@ export class Atmosphere {
     this.sun.shadow.mapSize.set(1024, 1024)
     this.sun.shadow.normalBias = 0.032
     this.sun.shadow.bias = -0.00024
-    scene.add(this.ambient, this.sun, this.sun.target, this.dome)
+    this.distanceHaze.renderOrder = -90
+    scene.add(this.ambient, this.sun, this.sun.target, this.dome, this.distanceHaze)
   }
   update(p: Point, time: Time, dt: number, quality: number, cam: T.Camera) {
     this.uniforms.ray.value.copy(cam.projectionMatrixInverse)
@@ -165,6 +192,7 @@ export class Atmosphere {
     this.sun.intensity = lerp(this.sun.intensity, light.direct)
     const [x, y, z] = light.dir
     this.sun.target.position.set(p.x, elevation(p.x, p.y), -p.y)
+    this.distanceHaze.position.copy(this.sun.target.position)
     this.sun.position.copy(this.sun.target.position)
     this.sun.position.x += x
     this.sun.position.y += y
@@ -172,6 +200,8 @@ export class Atmosphere {
     this.sun.castShadow = quality > 0
   }
   dispose() {
+    this.distanceHaze.geometry.dispose()
+    this.distanceHaze.material.dispose()
     this.dome.geometry.dispose()
     this.material.dispose()
     this.hdr.dispose()

@@ -276,7 +276,10 @@ function tick(now: number) {
   if (active) {
     prefs.best = Math.max(prefs.best, Math.round(Math.abs(p.speed) * 3.6))
     for (let i = 0; i < pins.length; i++)
-      if (!prefs.found.includes(i) && distance(pins[i], p) < (i === 7 ? 650 : i === 5 || i === 6 ? 165 : 100)) {
+      if (
+        !prefs.found.includes(i) &&
+        distance(pins[i], p) < (i === 7 ? 650 : i === 5 || i === 6 ? 165 : 100)
+      ) {
         prefs.found.push(i)
         save(prefs)
         hud.notify('Discovered ' + landmarks[i].name.split(' /')[0])
@@ -340,21 +343,51 @@ async function init() {
     return
   }
   const { map } = engine
+  let generation = 0
+  let prepared = false
+  function attach() {
+    if (locked || !prepared || listeners.signal.aborted || map.getLayer('drive')) return
+    try {
+      layer = new ThreeLayer(world, prefs.model)
+      map.addLayer(layer)
+      el('alert').hidden = true
+      if (!camera) {
+        camera = new CameraController(map, world)
+        adjust()
+        frame = requestAnimationFrame(tick)
+      }
+      const pose = ready ? game.safe : shared(location.href)
+      if (pose === null) hud.notify('Invalid location · Starting at Republic Square')
+      if (pose) void travel(pose, pose.heading)
+      else void travel(pins[0], undefined, 0)
+    } catch {
+      fatal(generation ? 'Graphics could not be restored.' : 'Graphics could not start.')
+    }
+  }
   map.on('webglcontextlost', () => {
+    const lost = ++generation
+    revision++
+    readyToRender = false
     locked = true
     hud.close()
     sync()
     hud.loading('Restoring graphics…')
     setTimeout(() => {
-      if (locked) fatal('Graphics could not be restored.')
+      if (locked && generation === lost && !listeners.signal.aborted) fatal('Graphics could not be restored.')
     }, 12000)
   })
   map.on('webglcontextrestored', () => {
     if (!locked) return
-    locked = false
-    if (!map.getLayer(layer.id)) map.addLayer(layer)
-    const pose = game.safe
-    void travel(pose, pose.heading)
+    // MapLibre emits this event before its replacement style is loaded.
+    // The previous style already called onRemove and terminated the road worker.
+    const lost = generation
+    const restore = () => {
+      if (generation !== lost || listeners.signal.aborted) return
+      locked = false
+      attach()
+    }
+    if (map.getLayer('background')) restore()
+    else map.once('style.load', restore)
   })
   const style = new Promise<void>((ok) => {
     if (map.getLayer('background')) ok()
@@ -366,16 +399,8 @@ async function init() {
     fatal('Terrain could not load.')
     return
   }
-  if (locked) return
-  layer = new ThreeLayer(world, prefs.model)
-  map.addLayer(layer)
-  camera = new CameraController(map, world)
-  adjust()
-  const pose = shared(location.href)
-  if (pose === null) hud.notify('Invalid location · Starting at Republic Square')
-  frame = requestAnimationFrame(tick)
-  if (pose) await travel(pose, pose.heading)
-  else await travel(pins[0], undefined, 0)
+  prepared = true
+  attach()
 }
 function dispose() {
   cancelAnimationFrame(frame)

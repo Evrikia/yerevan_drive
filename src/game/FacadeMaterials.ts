@@ -169,7 +169,8 @@ function foliage(g: CanvasRenderingContext2D) {
     } else {
       for (let i = 0; i < 23; i++) {
         const f = 0.38 + R() * 0.43 + (1024 - v) * 0.00015
-        g.fillStyle = 'rgb(' + Math.round(190 * f) + ',' + Math.round(218 * f) + ',' + Math.round(118 * f) + ')'
+        g.fillStyle =
+          'rgb(' + Math.round(190 * f) + ',' + Math.round(218 * f) + ',' + Math.round(118 * f) + ')'
         g.beginPath()
         g.ellipse(
           u + R() * 108 - 54,
@@ -226,10 +227,13 @@ export class FacadeMaterials {
     vec2 grid=vMapUv * vec2(4.2,6.8);
     grid.x += mod(floor(grid.y),2.)*.5;
     vec2 block=floor(grid);
-    float noise=fract(52.982 * fract(dot(block,vec2(0.06711,0.00584))));
+    vec3 seed=fract(vec3(block.xyx)*vec3(.1031,.1030,.0973));
+    seed+=dot(seed,seed.yzx+33.33);
+    float noise=fract((seed.x+seed.y)*seed.z);
     vec2 edge=abs(fract(grid)-.5);
     float mortar=smoothstep(.467,.499,max(edge.x,edge.y));
-    diffuseColor.rgb*=mix(vec3(.53,.45,.43),vec3(1.48,1.56,1.65),noise)*(1.-mortar*.18);
+    float visible=1.-smoothstep(.38,1.2,length(fwidth(grid)));
+    diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.71,.66,.61),vec3(1.32,1.37,1.40),noise)*(1.-mortar*.23),visible);
    `,
       )
     }

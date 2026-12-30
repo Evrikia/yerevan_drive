@@ -22,7 +22,12 @@ function painted(fn: (ctx: CanvasRenderingContext2D) => void) {
   return t
 }
 function paving(name: string, tint: number, rich = true) {
-  const m = new T.MeshStandardMaterial({ map: texture(name), color: tint, side: T.DoubleSide, roughness: 0.95 })
+  const m = new T.MeshStandardMaterial({
+    map: texture(name),
+    color: tint,
+    side: T.DoubleSide,
+    roughness: 0.95,
+  })
   if (rich) {
     m.roughnessMap = texture(name, 'arm')
     m.aoMap = m.roughnessMap
@@ -137,8 +142,19 @@ class Materials {
     #include <map_fragment>
     vec3 alt=texture2D(wornRoad, vMapUv*1.46).rgb;
     float macro=texture2D(map,vMapUv*.221).r;
-    diffuseColor.rgb*=.74+macro*1.16;
-    diffuseColor.rgb=mix(diffuseColor.rgb,alt*vec3(.56,.56,.6),smoothstep(.18,.41,macro)*.68);
+    diffuseColor.rgb*=.62+macro*1.65;
+    diffuseColor.rgb=mix(diffuseColor.rgb,alt*vec3(.45,.46,.49),smoothstep(.15,.36,macro)*.76);
+    // Utility cuts with a fine asphalt seam. Coordinates stay fixed across
+    // mesh rebuilds and origin changes, including the negative half of town.
+    vec2 cell=mat2(.8,.6,-.6,.8)*vMapUv*.68;
+    vec2 id=floor(cell);
+    float k=fract(67.317*fract(dot(id,vec2(.0753,.0129))));
+    vec2 d=abs(fract(cell)-.5)-vec2(.037+.18*k,.081+.24*k);
+    float sd=max(d.x,d.y)+.012*(alt.r-.2);
+    float aa=max(.0018,fwidth(sd));
+    float cut=step(.76,k)*(1.-smoothstep(-aa,aa,sd));
+    float seam=step(.76,k)*(1.-smoothstep(.001,.004+aa,abs(sd)));
+    diffuseColor.rgb*=1.-.26*cut-.29*seam;
    `,
         )
     }
@@ -283,7 +299,13 @@ export class Streets {
       const areas = this.world
         .areas(p, radius)
         .filter((a) => ['paving', 'forest', 'park', 'water'].includes(a.kind))
-      this.worker.postMessage({ p: this.pending, roads, areas, radius, objects: this.world.objects(p, radius) })
+      this.worker.postMessage({
+        p: this.pending,
+        roads,
+        areas,
+        radius,
+        objects: this.world.objects(p, radius),
+      })
       if (distance(this.center, p) > 160) clear(this.group)
     }
   }
@@ -332,6 +354,7 @@ export class Streets {
       if (this.quality === 0 && mat instanceof T.MeshStandardMaterial) {
         if (!this.cheap.has(key)) {
           const flat = new T.MeshLambertMaterial({ map: mat.map, color: mat.color, side: T.DoubleSide })
+          if (key === 'asphalt') flat.onBeforeCompile = this.mats.asphalt.onBeforeCompile
           if (flat.map) flat.map.anisotropy = 1
           this.cheap.set(key, flat)
         }

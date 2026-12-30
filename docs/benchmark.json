@@ -3,23 +3,23 @@
   "width": 900,
   "height": 540,
   "quality": "Low",
-  "elapsedMs": 60960.09999999851,
-  "frames": 81,
-  "medianFPS": 1.0714668381013575,
-  "p95ms": 2066.5,
+  "elapsedMs": 61674.100000002974,
+  "frames": 57,
+  "medianFPS": 0.967773153972706,
+  "p95ms": 3483.199999999997,
   "pixelRatio": 0.88,
   "buffer": [
     792,
     475
   ],
   "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
-  "distanceM": 42.986132209201116,
+  "distanceM": 23.415119621231828,
   "stats": {
-    "geometries": 67,
-    "textures": 19,
-    "frame": 52,
-    "calls": 80,
-    "triangles": 209988,
+    "geometries": 68,
+    "textures": 20,
+    "frame": 40,
+    "calls": 81,
+    "triangles": 208146,
     "points": 0,
     "lines": 0
   }

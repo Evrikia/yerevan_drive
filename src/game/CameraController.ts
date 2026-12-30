@@ -91,12 +91,23 @@ export class CameraController {
     this.left = lerp(this.left, intro && !portrait ? 0.33 : 0)
     this.top = lerp(this.top, intro ? (portrait ? 0.47 : 0.13) : high ? 0.15 : 0.09)
     const a = (90 - this.pitch) * radians
-    const dist = (this.high - Math.tan(grade) * this.back) / Math.sin(a)
+    // Keep the camera above the map plane on steep ascents, including
+    // portrait previews where the camera is farther behind the vehicle.
+    const dist = Math.max(0.55, this.high - Math.tan(grade) * this.back) / Math.sin(a)
     const center = offset(p, this.bearing, dist * Math.cos(a) - this.back)
     const zoom = Math.log2((metersPerWorld * h) / (1024 * dist * Math.tan(this.fov * radians * 0.5)))
-    const key = [center.x, center.y, this.bearing, zoom, this.pitch, this.fov, w, h, this.left, this.top].join(
-      ',',
-    )
+    const key = [
+      center.x,
+      center.y,
+      this.bearing,
+      zoom,
+      this.pitch,
+      this.fov,
+      w,
+      h,
+      this.left,
+      this.top,
+    ].join(',')
     if (key === this.last && !this.reset) return
     this.reset = false
     this.last = key

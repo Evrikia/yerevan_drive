@@ -12,6 +12,18 @@ Linux x86-64 cloud VM, two CPU cores of quota on AMD EPYC 9V74, no dedicated GPU
 - The [production test](tests/browser/production.mjs) opened the compiled static game at both / and /city/, started it by keyboard and recovered the exact input URL for 40.177600° N, 44.512600° E facing 90.0°. This used an instrumented clipboard and blocked live tiles.
 - Real tab switching, device performance, physical touch hardware, audio output through speakers, full browser compatibility, all possible mobile safe areas, exhaustive shadow and LOD transitions and long-duration memory growth are **unverified**. There are no AI vehicles, pedestrians, accounts, online multiplayer or hosted gameplay services.
 
+## Driving replay
+
+The browser [replay](tests/browser/smoke.mjs) used the same [test driver](tests/unit/route-driver.ts) as the full simulation. It advanced digital inputs continuously for 750.54 m and rendered the following samples at 640 × 390 on Low. It paused automatic clock updates and reset the camera interpolation at each sample. The car stayed on asphalt within 0.85 m of the route. The road continued across the 800 m grid's first westward tile boundary at x = −400 m.
+
+| Segment | Distance from start in metres |
+| --- | --- |
+| Republic Square turn | [44](docs/replay/drive-44.jpg) · [76](docs/replay/drive-76.jpg) · [116](docs/replay/drive-116.jpg) · [184](docs/replay/drive-184.jpg) |
+| Junction and descent | [269](docs/replay/drive-269.jpg) · [342](docs/replay/drive-342.jpg) · [510](docs/replay/drive-510.jpg) |
+| Tile crossing | [682](docs/replay/drive-682.jpg) · [705](docs/replay/drive-705.jpg) · [750](docs/replay/drive-750.jpg) |
+
+The snapshots showed continuous pavement beneath the car. Several lane lines at the junction overlapped, and the distant trees and windows repeat. The test checked the lamp material intensity during [braking](docs/replay/braking.jpg) and [reversing](docs/replay/reversing.jpg). The white reverse lights are small at this resolution. Frame-by-frame flicker, wheel contact and texture stability between samples remain **unverified**.
+
 ## Performance
 
 The [raw benchmark](docs/benchmark.json) records 61.67 s after warm-up at 900 × 540 CSS pixels, Low quality, 792 × 475 drawing buffer. The two-core cloud VM ran ANGLE Vulkan with SwiftShader software rendering. The median animation-frame rate was **0.97 FPS**, and 95th-percentile frame time was **3,483.2 ms**. The 60 FPS target was missed. A short throttle run covered only 23.42 m because long frames are clamped. This final run used local road data with no successful live tiles. A second Chromium process started during part of the sample and competed for CPU time. An [earlier run](docs/benchmark-before.json) before the hood, road material and distant haze adjustments measured 1.07 FPS median and 2,066.5 ms at the 95th percentile under the same resolution and quality settings. It measured browser frame callbacks, which can outnumber completed map renders. Use hardware-accelerated WebGL 2 for play. Performance on a representative laptop or phone is **unverified**.

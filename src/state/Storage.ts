@@ -2,7 +2,7 @@ import { vehicles, type VehicleId } from '../data/vehicles'
 import { times, type Time } from '../game/Atmosphere'
 import { toPoint, type Pose, toGeo, radians } from '../map/Coordinates'
 import { insideBounds } from '../map/WorldIndex'
-export const qualityLevels = ['Auto', 'Low', 'Medium', 'High'] as const
+export const qualityLevels = ['Auto', 'Low', 'Medium', 'High', 'Ultra'] as const
 export type Prefs = {
   model: VehicleId
   time: Time
@@ -30,7 +30,9 @@ export function load(): Prefs {
     if (qualityLevels.includes(obj.quality)) def.quality = obj.quality
     if (Number.isFinite(obj.best) && obj.best > 0 && obj.best < 500) def.best = obj.best
     if (Array.isArray(obj.found))
-      def.found = [...new Set<number>(obj.found.filter((n: number) => Number.isInteger(n) && n >= 0 && n < 8))]
+      def.found = [
+        ...new Set<number>(obj.found.filter((n: number) => Number.isInteger(n) && n >= 0 && n < 8)),
+      ]
     def.muted = obj.muted === true
     def.radar = obj.radar !== false
   } catch {
@@ -39,6 +41,7 @@ export function load(): Prefs {
   return def
 }
 export function save(prefs: Prefs) {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('audit')) return
   try {
     localStorage.setItem(key, JSON.stringify(prefs))
   } catch {

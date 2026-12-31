@@ -229,7 +229,12 @@ export class HUD {
           )
           .join('') +
         '</div>' +
-        '<p class="desktop guide">WASD or arrows to drive · Space to drift · H for horn · C for camera · L for lights · R to recover · V for mini-map · M for sound · B for landmarks</p>',
+        '<div class="options"><button data-act="driver">Toggle driver view</button><button data-act="instruments">' +
+        (document.body.classList.contains('hide-instruments')
+          ? 'Show instruments'
+          : 'Hide instruments · tap to restore') +
+        '</button></div>' +
+        '<p class="desktop guide">WASD or arrows to drive · Space to drift · H for horn · C for camera · I for driver view · U for instruments · L for lights · R to recover · V for mini-map · M for sound · B for landmarks</p>',
       'pause',
     )
   }
@@ -302,7 +307,7 @@ export class HUD {
       document.querySelector<HTMLElement>('.revs i')!.style.width = Math.round(s.rpm / 72) + '%'
       stamp = now
     }
-    if (now - lastRadar > [240, 135, 90][q] && this.prefs.radar) {
+    if (now - lastRadar > [240, 135, 90, 65][q] && this.prefs.radar) {
       miniMap(el('minimap').querySelector('canvas')!, this.world, s)
       lastRadar = now
     }

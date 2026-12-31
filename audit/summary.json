@@ -1,0 +1,46 @@
+{
+  "version": 2,
+  "epoch": "2026-12",
+  "bounds": [
+    -13050,
+    -12680,
+    9536,
+    7398
+  ],
+  "segments": 194395,
+  "counts": {
+    "inferred": 147225,
+    "walk": 44665,
+    "walk-missing": 509,
+    "disconnected": 1794,
+    "one-way-unreachable": 199,
+    "missing": 3
+  },
+  "metres": {
+    "inferred": 4758932.6178424405,
+    "walk": 781750.8733579348,
+    "walk-missing": 8212.291057756895,
+    "disconnected": 54937.35284178526,
+    "one-way-unreachable": 6071.332716905211,
+    "missing": 98.77542455912237
+  },
+  "installedObjects": {
+    "barrier": 5540,
+    "wire": 155,
+    "gate": 2217,
+    "crossing": 3331,
+    "bus_stop": 1106,
+    "entrance": 4044,
+    "street_lamp": 2730,
+    "traffic_signals": 592,
+    "tree": 13967,
+    "stop": 11
+  },
+  "unreferencedInstalledWays": 0,
+  "coincidentNodes": 0,
+  "crossings": 198,
+  "duplicates": 0,
+  "ways": 45064,
+  "suspectSegments": 4,
+  "independentCurbSamples": 0
+}

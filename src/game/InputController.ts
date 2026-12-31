@@ -19,9 +19,18 @@ const toggles: Record<string, string> = {
   KeyM: 'mute',
   KeyB: 'places',
   KeyV: 'radar',
+  KeyI: 'driver',
+  KeyU: 'instruments',
 }
 export class InputController {
-  readonly values: Controls = { gas: false, brake: false, left: false, right: false, drift: false, horn: false }
+  readonly values: Controls = {
+    gas: false,
+    brake: false,
+    left: false,
+    right: false,
+    drift: false,
+    horn: false,
+  }
   private keyboard = new Set<string>()
   private pointers = new Map<number, keyof Controls>()
   private ac = new AbortController()

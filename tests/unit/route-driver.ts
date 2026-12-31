@@ -14,8 +14,8 @@ export function routeDriver(game: GameLoop) {
     loads = 1
   const end = route.at(-1)!
   const bearing = (a: Point, b: Point) => Math.atan2(b.x - a.x, b.y - a.y)
-  return async (until = Infinity) => {
-    for (let tick = 0; tick < 48000 && car.distance < until; tick++) {
+  return async (until = Infinity, ticks = 48000) => {
+    for (let tick = 0; tick < ticks && car.distance < until; tick++) {
       if (distance(car, end) < 2) break
       if (distance(car, anchor) > 118) {
         anchor = { x: car.x, y: car.y }

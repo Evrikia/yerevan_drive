@@ -40,7 +40,7 @@ let frame = 0,
 const probe = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true })
 const software = !probe
 probe?.getExtension('WEBGL_lose_context')?.loseContext()
-let quality: 0 | 1 | 2 = software || matchMedia('(pointer: coarse)').matches ? 0 : 1
+let quality: 0 | 1 | 2 | 3 = software || matchMedia('(pointer: coarse)').matches ? 0 : 1
 let timeBudget = 0,
   frames = 0,
   quiet = 0,
@@ -80,8 +80,9 @@ function adapt(dt: number) {
   timeBudget = frames = 0
 }
 function adjust() {
-  if (prefs.quality !== 'Auto') quality = ({ Low: 0, Medium: 1, High: 2 } as const)[prefs.quality]
-  const next = Math.min(devicePixelRatio, [software ? 0.76 : 0.88, 1.2, 1.8][quality])
+  if (prefs.quality !== 'Auto') quality = ({ Low: 0, Medium: 1, High: 2, Ultra: 3 } as const)[prefs.quality]
+  else if (quality === 3) quality = 1
+  const next = Math.min(devicePixelRatio, [software ? 0.76 : 0.88, 1.2, 1.8, 2][quality])
   if (engine.map.getPixelRatio() !== next) engine.map.setPixelRatio(next)
 }
 function act(key: string) {
@@ -132,6 +133,17 @@ function act(key: string) {
   } else if (k === 'travel') {
     void travel(pins[Number(v)], undefined, Number(v))
     return
+  } else if (k === 'instruments' || k === 'driver') {
+    if (k === 'instruments') document.body.classList.toggle('hide-instruments')
+    else {
+      camera.driver = !camera.driver
+      camera.reset = true
+    }
+    if (hud.open) {
+      hud.close()
+      sync()
+    }
+    return
   } else if (k === 'camera') hud.notify(camera.cycle() + ' camera')
   else if (k === 'lights') lights = !lights
   else if (k === 'recover') {
@@ -159,6 +171,14 @@ function act(key: string) {
 document.addEventListener(
   'click',
   (e) => {
+    if (
+      playing() &&
+      document.body.classList.contains('hide-instruments') &&
+      !(e.target as Element).closest('a,button')
+    ) {
+      document.body.classList.remove('hide-instruments')
+      return
+    }
     const b = (e.target as Element).closest<HTMLElement>('[data-act]')
     if (b) {
       if (e.detail) b.blur()
@@ -241,7 +261,11 @@ async function travel(p: Point, heading?: number, index?: number) {
 }
 function fetchRoads(p: Point) {
   if (fetching || loading || distance(anchor, p) < 118) return
-  const q = { x: p.x, y: p.y },
+  const ahead = Math.min(82, Math.max(-25, game.current.speed * 1.5))
+  const q = {
+      x: p.x + Math.sin(game.current.heading) * ahead,
+      y: p.y + Math.cos(game.current.heading) * ahead,
+    },
     ticket = revision
   fetching = true
   world
@@ -300,7 +324,8 @@ function tick(now: number) {
     pose: p,
     dt,
     model: prefs.model,
-    hood: started && camera.mode === 2,
+    hood: started && (camera.mode === 2 || camera.driver),
+    driver: started && camera.driver,
     headlights: lights,
     time: prefs.time,
     quality,

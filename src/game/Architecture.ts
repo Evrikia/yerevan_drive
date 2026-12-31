@@ -1,7 +1,8 @@
 import * as THREE from 'three'
+import { streetEdges } from './StreetEdges'
 import type { Area, WorldIndex } from '../map/WorldIndex'
 import { contains, project } from '../map/WorldIndex'
-import { distance, type Point } from '../map/Coordinates'
+import { distance, offset, type Point } from '../map/Coordinates'
 import { elevation } from './Terrain'
 import { Face, Massing, random, tone } from './FacadeGeometry'
 import { FacadeMaterials } from './FacadeMaterials'
@@ -30,7 +31,9 @@ function middle(a: Area) {
 
 function balcony(f: Face, x: number, y: number, w: number, c: number) {
   f.box(x, y - 0.12, w, 0.22, 1.19, 1.3, c)
-  f.box(x, y + 0.12, w, 0.68, 1.12, 0.12, tone(c, 0.72))
+  if (Math.cos(x * 5) > 0) {
+    for (let i = -w / 2; i < w / 2; i += 0.22) f.panel(x + i, y + 0.1, 0.029, 0.85, 1.12, 0x373332)
+  } else f.box(x, y + 0.12, w, 0.68, 1.12, 0.12, tone(c, 0.72))
   f.box(x, y + 0.92, w, 0.085, 1.18, 0.18, 0x403939)
   for (const s of [-1, 1]) {
     f.box(x + s * (w * 0.5 - 0.06), y + 0.09, 0.13, 0.85, 1.1, 1.14, tone(c, 0.85))
@@ -47,10 +50,12 @@ function facade(
   retail: boolean,
   airport: boolean,
   modern: boolean,
+  levels?: number,
+  apartments = false,
 ) {
   if (f.len < 1.82 || h - min < 1.6) return
   const R = random(seed),
-    floors = Math.max(1, Math.round((h - min) / (modern ? 3.65 : 3.25)))
+    floors = levels || Math.max(1, Math.round((h - min) / (modern ? 3.65 : 3.25)))
   const step = (h - min) / floors
   const count = Math.max(1, Math.round(f.len / (modern ? 4.42 : 3.35)))
   const bay = f.len / count
@@ -59,11 +64,24 @@ function facade(
   if (detail > 0 && f.len > 3) {
     f.box(f.len * 0.5, h - 0.38, f.len + 0.16, 0.38, 0.4, 0.64, trim)
     if (!min) f.panel(f.len * 0.5, -1, f.len, 1.54, 0.021, tone(c, 0.32))
+    if (detail === 2 && f.len > 5) {
+      f.column(0.21, -0.2, 0.064, h + 0.28, 0.19, 0x695d53, 0.064, 0, 6)
+      if (retail)
+        f.box(
+          f.len * 0.5,
+          step - 0.34,
+          f.len,
+          0.23,
+          1.08,
+          1.11,
+          [0x522f26, 0x353432, 0x604238, 0x214143][seed % 4],
+        )
+    }
     if (retail) f.box(f.len * 0.5, step - 0.14, f.len, 0.17, 0.59, 0.82, trim)
   }
   for (let j = 0; j < count; j++) {
     const x = (j + 0.5) * bay,
-      balconies = !airport && floors > 2 && R() < (modern ? 0.59 : 0.29)
+      balconies = !airport && floors > 2 && (apartments ? j % 3 !== 1 : R() < (modern ? 0.59 : 0.29))
     for (let i = 0; i < floors; i++) {
       const shop = i === 0 && retail
       const y = min + i * step
@@ -84,7 +102,14 @@ function facade(
         zinc,
       )
       if (!detail || airport) continue
-      if (i > 0 && balconies && detail === 2) balcony(f, x, y + 0.17, bay * 0.92, trim)
+      if (i > 0 && balconies && (detail === 2 || apartments))
+        balcony(
+          f,
+          x,
+          y + 0.17,
+          bay * (apartments ? 0.72 : 0.92),
+          apartments ? tone(trim, 0.6 + R() * 0.75) : trim,
+        )
       else if (detail === 2 || (modern && i < 4)) f.box(x, s - 0.094, width + 0.27, 0.13, 0.22, 0.29, trim)
       if (detail === 2 && i < 4) {
         for (const n of [-1, 1]) f.box(x + n * (width / 2 + 0.06), s, 0.14, t, 0.17, 0.19, trim)
@@ -106,13 +131,31 @@ function building(m: Massing, a: Area, lod: number) {
   const modern = distance(center, { x: 134, y: 470 }) < 217 && a.height >= 19
   const airport = a.id === 'w26374409' || a.id === 'w371822640'
   const colors = old ? palette : concrete
-  const tint = spec ? spec[1] : a.color ? Number.parseInt(a.color.slice(1), 16) : colors[seed % colors.length]
+  const artashisyan = ['w140100022', 'w140100026', 'w218006370'].includes(a.id)
+  const kiosk = a.id === 'w1360325649'
+  const observed: Record<string, number> = { w1360325649: 0xaa8fb1 }
+  const material: Record<string, number> = {
+    brick: 0xbd8167,
+    concrete: 0xbdb4a5,
+    tuff: 0xc18874,
+    stone: 0xb9a187,
+    glass: 0x647887,
+    plaster: 0xe4d3b9,
+    basalt: 0x675e5b,
+  }
+  const tint =
+    observed[a.id] ??
+    (artashisyan ? 0xb07964 : material[a.fabric ?? '']) ??
+    (spec ? spec[1] : a.color ? Number.parseInt(a.color.slice(1), 16) : colors[seed % colors.length])
   const datum = elevation(center.x, center.y)
-  const top = spec ? spec[0] : a.height
+  const top = spec ? spec[0] : kiosk ? 3.25 : a.height
   m.ground(datum)
   const wallColor = tone(tint, 1.3)
   const retail =
-    !a.minHeight && !spec && a.height > 5 && (modern || a.use === 'retail' || (seed % 4 === 1 && old))
+    !a.minHeight &&
+    !spec &&
+    a.height > 5 &&
+    (modern || artashisyan || a.use === 'retail' || (seed % 4 === 1 && old))
   const rings = a.rings.map((ring, k) => {
     const v = ring.map(({ x, y }) => new THREE.Vector2(x, y))
     if (THREE.ShapeUtils.isClockWise(v) === (k === 0)) v.reverse()
@@ -136,7 +179,8 @@ function building(m: Massing, a: Area, lod: number) {
       if (A.distanceToSquared(B) < 0.001) continue
       const f = new Face(m, A, B)
       // Foundation skirts extend to the lower end of the sampled ground.
-      const floor = a.minHeight || Math.min(0, elevation(A.x, A.y) - datum, elevation(B.x, B.y) - datum) - 0.74
+      const floor =
+        a.minHeight || Math.min(0, elevation(A.x, A.y) - datum, elevation(B.x, B.y) - datum) - 0.74
       f.panel(f.len * 0.5, floor, f.len, top - floor, 0, wallColor, m.stone, -1, 0.58)
       if (spec && !airport) {
         const square = distance(f.at(f.len / 2), { x: 2, y: 0 })
@@ -150,8 +194,48 @@ function building(m: Massing, a: Area, lod: number) {
         )
           continue
       }
-      facade(f, top, a.minHeight, seed + i * 137, tint, lod, retail, airport, modern)
+      if (kiosk) {
+        f.box(f.len / 2, 3.13, f.len + 0.25, 0.16, 0.29, 0.37, 0x585253)
+        const mid = f.at(f.len / 2)
+        if (f.dy * (-1690.18 - mid.x) - f.dx * (-3712.71 - mid.y) > 0) {
+          const panel = Math.min(3.64, f.len * 0.85)
+          f.box(f.len / 2, 0.06, panel, 2.46, 0.12, 0.2, 0x363538)
+          for (let j = -1; j <= 1; j++) {
+            const x = f.len / 2 + (panel * j) / 3
+            f.panel(x, 0.19, panel / 3 - 0.08, 2.08, 0.14, 0xd0cac6, m.glass, 9)
+            f.box(x - panel / 6, 0.11, 0.048, 2.35, 0.161, 0.08, 0x887a6a)
+          }
+          f.box(f.len / 2, 2.48, Math.min(3.4, f.len * 0.9), 0.2, 1.01, 1.2, 0x908f87)
+        }
+        continue
+      }
+      facade(
+        f,
+        top,
+        a.minHeight,
+        seed + i * 137,
+        tint,
+        artashisyan ? Math.max(1, lod) : lod,
+        retail,
+        airport,
+        modern,
+        a.floors,
+        artashisyan,
+      )
     }
+  if (
+    !spec &&
+    lod > 0 &&
+    rings.length === 1 &&
+    rings[0].length === 4 &&
+    ['gabled', 'hipped', 'pyramidal'].includes(a.roof ?? '')
+  ) {
+    for (let i = 0; i < 4; i++) {
+      const u = rings[0][i],
+        v = rings[0][(i + 1) % 4]
+      m.solid.tri([u.x, top, -u.y], [v.x, top, -v.y], [center.x, top + 1.85, -center.y], undefined, roofColor)
+    }
+  }
   if (spec) decorate(m, a.id)
 }
 
@@ -166,7 +250,7 @@ function clearGroup(g: THREE.Group) {
 // The common tree mesh carries its own branch topology. Instances vary in
 // width, height, leaf colour and orientation without per-tree draw calls.
 function grove(world: WorldIndex, g: THREE.Group, p: Point, q: number, materials: FacadeMaterials) {
-  const r = [146, 218, 258][q]
+  const r = [146, 218, 258, 305][q]
   const candidates: Point[] = world.objects(p, r).filter((t) => t.kind === 'tree')
   // Fill sparse areas of mapped woods where individual OSM trees are absent.
   for (let x = Math.floor((p.x - r) / 14); x <= (p.x + r) / 14; x++)
@@ -188,7 +272,9 @@ function grove(world: WorldIndex, g: THREE.Group, p: Point, q: number, materials
       world
         .roads(a, 2)
         .some((road) =>
-          road.points.some((b, j) => j && project(a, road.points[j - 1], b).distance < road.width * 0.5 + 0.68),
+          road.points.some(
+            (b, j) => j && project(a, road.points[j - 1], b).distance < road.width * 0.5 + 0.68,
+          ),
         )
     )
       continue
@@ -196,25 +282,42 @@ function grove(world: WorldIndex, g: THREE.Group, p: Point, q: number, materials
       continue
     accepted.push(a)
   }
+  // The 2018 view establishes a tree-lined avenue. Keep mapped trunks,
+  // fill only long gaps outside the mapped carriageway and building outlines.
+  for (const road of world.roads(p, r)) {
+    if (road.english !== 'Mesrop Mashtots Avenue' || !road.oneway) continue
+    for (let j = 1; j < road.points.length; j++) {
+      const a = road.points[j - 1],
+        b = road.points[j],
+        angle = Math.atan2(b.x - a.x, b.y - a.y)
+      if (a.y < 470) continue
+      for (let d = 5; d < distance(a, b); d += 10.8) {
+        const t = offset(offset(a, angle, d), angle + Math.PI / 2, road.width / 2 + 1.48)
+        if (distance(t, p) > r || accepted.some((k) => distance(t, k) < 5) || world.surface(t) === 'asphalt')
+          continue
+        if (!world.areas(t, 1).some((v) => v.kind === 'building' && contains(t, v.rings))) accepted.push(t)
+      }
+    }
+  }
   if (!accepted.length) return
   const m = new Massing()
   const f = new Face(m, { x: 0, y: 0 }, { x: 1, y: 0 })
   f.column(0, -0.23, 0.175, 4.35, 0, 0x675442, 0.079, 0.06, 7)
-  const count = q === 0 ? 6 : q === 1 ? 10 : 14
+  const count = [9, 13, 17, 21][q]
   for (let j = 0; j < count; j++) {
     const a = j * 2.39996323,
       d = Math.cos(a),
       n = Math.sin(a)
     const branch = new Face(m, { x: 0, y: 0 }, { x: d, y: n })
-    const h = 2.26 + (3 * j) / count
+    const h = 1.69 + (3.6 * j) / count
     if (j < (q === 0 ? 2 : 5)) branch.column(0, 1.78 + j * 0.12, 0.085, 1.64, 0, 0x564938, 0.025, 1.09, 5)
-    const w = 2.3 - (0.73 * j) / count
+    const w = 2.76 - (1.12 * j) / count
     const make = (x: number, y: number, z: number) => branch.v(x, y, z)
     m.plants.tri(
       make(0.04, h, -w * 0.56),
       make(0.04, h, w * 0.56),
-      make(w * 0.89, h + 3.22, w),
-      make(w * 0.89, h + 3.22, -w),
+      make(w * 0.92, h + 2.75 + Math.sin(j) * 0.54, w),
+      make(w * 0.86, h + 3.34, -w),
       0xffffff,
       3.3,
       3.3,
@@ -234,8 +337,9 @@ function grove(world: WorldIndex, g: THREE.Group, p: Point, q: number, materials
       const R = random((v.x * 12535 + v.y * 73859) | 0)
       const tall = R() > 0.83,
         k = R() * 0.5 + 0.68
-      const w = k * (tall ? 0.65 : 1.12),
-        h = k * (tall ? 1.72 : 1.08)
+      const avenue = v.y > 500 && v.y < 1520 && Math.abs(v.x - 0.915 * v.y + 760) < 38
+      const w = k * (avenue ? 1.87 : tall ? 0.71 : 1.29),
+        h = k * (avenue ? 1.69 : tall ? 1.72 : 1.08)
       mat
         .makeRotationY(R() * Math.PI * 2)
         .scale(size.set(w, h, w))
@@ -265,14 +369,14 @@ export class Architecture {
   constructor(private world: WorldIndex) {
     this.group.add(this.woods, this.special)
   }
-  update(p: Point, quality: 0 | 1 | 2, night: number) {
+  update(p: Point, quality: 0 | 1 | 2 | 3, night: number) {
     this.materials.setNight(night)
     if (this.anchor && this.quality === quality && distance(p, this.anchor) < 48) return
     this.anchor = { x: p.x, y: p.y }
     this.quality = quality
     this.materials.setQuality(quality)
     const next = new Map<string, Area[]>()
-    const r = [236, 298, 340][quality]
+    const r = [236, 298, 340, 390][quality]
     for (const a of this.world.areas(p, r)) {
       if (a.kind !== 'building' || !a.rings[0]?.length) continue
       const center = middle(a)
@@ -280,7 +384,7 @@ export class Architecture {
         y = Math.round(center.y / 132)
       const dist = distance(p, { x: x * 132, y: y * 132 })
       if (dist > r + 75 && !monuments[a.id]) continue
-      const tier = dist < (quality === 0 ? 83 : 119) ? 2 : dist < (quality === 0 ? 152 : 198) ? 1 : 0
+      const tier = dist < [83, 115, 135, 160][quality] ? 2 : dist < [152, 198, 226, 253][quality] ? 1 : 0
       const id = x + ',' + y + ',' + tier
       if (!next.has(id)) next.set(id, [])
       next.get(id)!.push(a)
@@ -307,6 +411,7 @@ export class Architecture {
     grove(this.world, this.woods, p, quality, this.materials)
     clearGroup(this.special)
     const m = new Massing()
+    streetEdges(m, this.world, p, quality)
     landscapes(m, p)
     this.materials.build(this.special, m)
   }

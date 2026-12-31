@@ -1,0 +1,12 @@
+[
+ {"id":"mashtots","title":"Mashtots · historical axis","lat":40.183525,"lng":44.510783,"eye":1.65,"heading":42.18,"pitch":1.18,"roll":0,"fov":13.1,"width":960,"height":593,"lighting":"Morning","source":"Yerevantsi · CC0 · 2018-04-16","image":"mashtots.jpg","way":307787275},
+ {"id":"upper","title":"Mashtots · second approach","lat":40.18945,"lng":44.51792,"eye":1.65,"heading":41.5,"pitch":3.8,"roll":0,"fov":40,"width":960,"height":593,"lighting":"Morning"},
+ {"id":"return","title":"Mashtots · reverse","lat":40.18945,"lng":44.51792,"eye":1.65,"heading":221.5,"pitch":-3,"roll":0,"fov":40,"width":960,"height":593,"lighting":"Morning"},
+ {"id":"residential","title":"Gorgagortsneri · entrance","lat":40.144240,"lng":44.492728,"eye":1.6,"heading":49,"pitch":3,"roll":0,"fov":53.1,"width":960,"height":720,"lighting":"Golden Hour","source":"23artashes · CC0 · 2024-05-08","image":"street7.jpg","way":364724123},
+ {"id":"residential2","title":"Gorgagortsneri · farther along","lat":40.144541,"lng":44.493219,"eye":1.6,"heading":63,"pitch":0,"roll":0,"fov":53.1,"width":960,"height":720,"lighting":"Golden Hour"},
+ {"id":"residential3","title":"Gorgagortsneri · reverse","lat":40.144541,"lng":44.493219,"eye":1.6,"heading":243,"pitch":0,"roll":0,"fov":53.1,"width":960,"height":720,"lighting":"Golden Hour"},
+ {"id":"artashisyan","title":"Artashisyan · apartment row","lat":40.155071,"lng":44.479656,"eye":1.65,"heading":49,"pitch":9,"roll":0,"fov":41,"width":960,"height":480,"lighting":"Morning","source":"23artashes · CC BY 4.0 · 2022-03-03","image":"street2.jpg","way":1137353939},
+ {"id":"heldout","title":"Artashisyan · held out from modelling","lat":40.155338,"lng":44.479996,"eye":1.65,"heading":53,"pitch":4,"roll":0,"fov":41,"width":960,"height":480,"lighting":"Morning","source":"23artashes · CC BY 4.0 · 2022-03-03","image":"street3.jpg","way":1137353937},
+ {"id":"bridge","title":"Hrazdan · Victory Bridge","lat":40.17445,"lng":44.50032,"eye":1.65,"heading":315,"pitch":-2,"roll":0,"fov":52,"width":960,"height":540,"lighting":"Golden Hour"},
+ {"id":"airport","title":"Zvartnots · arrivals","lat":40.15223,"lng":44.39905,"eye":1.65,"heading":344,"pitch":-1,"roll":0,"fov":52,"width":960,"height":540,"lighting":"Night"}
+]

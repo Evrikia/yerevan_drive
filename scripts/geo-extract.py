@@ -16,14 +16,17 @@ def near(node):
 def emit(kind, id, tags, points):
     print(json.dumps([kind,id,dict(tags),points],ensure_ascii=False,separators=(',',':')))
 
-wanted = osm.filter.KeyFilter("building", "building:part", "highway", "natural", "landuse", "waterway", "water", "leisure", "aeroway", "amenity", "boundary", "historic", "tourism", "aerialway","barrier","man_made","area:highway")
+wanted = osm.filter.KeyFilter("building", "building:part", "highway", "natural", "landuse", "waterway", "water", "leisure", "aeroway", "amenity", "boundary", "historic", "tourism", "aerialway","barrier","man_made","area:highway","entrance","power","manhole")
 source = osm.FileProcessor(sys.argv[1]).with_locations().with_areas().with_filter(wanted)
 for obj in source:
     if obj.is_way():
-        if not obj.tags.get('highway') and not obj.tags.get('aeroway') and not obj.tags.get('barrier'): continue
+        if not obj.tags.get('highway') and not obj.tags.get('aeroway') and not obj.tags.get('barrier') and not obj.tags.get('power'): continue
         if not obj.nodes or not near(obj.nodes[0]): continue
         if not all(n.location.valid() for n in obj.nodes): continue
-        emit('line',obj.id,obj.tags,[point(n) for n in obj.nodes])
+        tags=dict(obj.tags)
+        if 'highway' in tags:
+            tags['_nodes']=[n.ref for n in obj.nodes]
+        emit('line',obj.id,tags,[point(n) for n in obj.nodes])
     elif obj.is_area():
         for i,ring in enumerate(obj.outer_rings()):
             if not near(ring[0]): continue

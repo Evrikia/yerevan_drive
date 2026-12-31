@@ -104,7 +104,7 @@ function glazing(g: CanvasRenderingContext2D) {
         g.fillStyle = '#ffe8c4'
         g.textAlign = 'center'
         g.font = 'bold 28px sans-serif'
-        g.fillText(['ՍՈՒՐՃ', 'ԳՐՔԵՐ', 'ԲԱԿ', 'ՀԱՑ'][i % 4], 128, 36)
+        rect(66, 19, 124, 5, '#dabf9428')
       } else if (!arch && !reflecting) {
         if (i % 3 === 1) for (let j = 10; j < 117; j += 6) rect(0, j, 256, 4, '#b9b6a57f')
         else
@@ -167,15 +167,15 @@ function foliage(g: CanvasRenderingContext2D) {
     if (k > 0) {
       for (let j = -1; j < 2; j++) shoot(u, v, a + j * 0.62 + R() * 0.4 - 0.2, l * (0.6 + R() * 0.19), k - 1)
     } else {
-      for (let i = 0; i < 23; i++) {
+      for (let i = 0; i < 17; i++) {
         const f = 0.38 + R() * 0.43 + (1024 - v) * 0.00015
         g.fillStyle =
           'rgb(' + Math.round(190 * f) + ',' + Math.round(218 * f) + ',' + Math.round(118 * f) + ')'
         g.beginPath()
         g.ellipse(
-          u + R() * 108 - 54,
+          u + R() * 122 - 61,
           v + R() * 100 - 50,
-          6 + R() * 6,
+          4 + R() * 6,
           3 + R() * 4,
           R() * Math.PI,
           0,
@@ -185,7 +185,7 @@ function foliage(g: CanvasRenderingContext2D) {
       }
     }
   }
-  for (let j = 0; j < 7; j++) shoot(512, 917, -Math.PI * 0.5 + (j - 3) * 0.265, 247 + R() * 44, 4)
+  for (let j = 0; j < 7; j++) shoot(512, 978, -Math.PI * 0.5 + (j - 3) * 0.195, 198 + R() * 35, 4)
 }
 
 export class FacadeMaterials {
@@ -251,19 +251,19 @@ export class FacadeMaterials {
     this.light = this.window.clone()
     this.light.emissive.setHex(0xffae53)
     this.light.emissiveMap = atlas
-    this.lowStone = new THREE.MeshLambertMaterial({ vertexColors: true, map })
+    this.lowStone = new THREE.MeshLambertMaterial({ ...shared, map })
     this.lowStone.onBeforeCompile = this.stone.onBeforeCompile
     this.lowWindow = new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas, alphaTest: 0.3 })
     this.lowLight = this.lowWindow.clone()
     this.lowLight.emissive.setHex(0xffae53)
     this.lowLight.emissiveMap = atlas
-    this.tree = new THREE.MeshLambertMaterial({ ...shared, map: leaves, alphaTest: 0.37 })
+    this.tree = new THREE.MeshLambertMaterial({ ...shared, map: leaves, alphaTest: 0.22 })
   }
   setQuality(q: number) {
     if (q === this.quality) return
     this.quality = q
     for (const t of this.textures) {
-      t.anisotropy = q === 0 ? 1 : q === 1 ? 2 : 4
+      t.anisotropy = q === 0 ? 1 : q === 1 ? 2 : q === 2 ? 4 : 8
       t.needsUpdate = true
     }
   }

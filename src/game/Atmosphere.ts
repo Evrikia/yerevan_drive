@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { solarDirection, solarTimes } from './Sun'
+import { toGeo } from '../map/Coordinates'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { distance, type Point } from '../map/Coordinates'
 import { horizonProfile, elevation } from './Terrain'
@@ -19,24 +21,24 @@ const lighting = {
   },
   'Golden Hour': {
     night: 0,
-    fog: 0xf2c5a2,
-    sun: 0xffb975,
+    fog: 0xedcdb8,
+    sun: 0xffc98c,
     ambient: 0xb6ceff,
     ground: 0xc18a63,
     dir: [-70, 34, 30],
-    direct: 3.05,
-    sky: 1.23,
+    direct: 2.3,
+    sky: 1.62,
     saturation: 1,
     env: 0.39,
   },
   Dusk: {
     night: 0.58,
-    fog: 0xbe8589,
+    fog: 0xb69498,
     sun: 0xff8854,
     ambient: 0x9aabff,
     ground: 0xbf7566,
     dir: [-54, 12, 46],
-    direct: 1.1,
+    direct: 0.28,
     sky: 0.88,
     saturation: 1,
     env: 0.29,
@@ -48,7 +50,7 @@ const lighting = {
     ambient: 0xa1c2ff,
     ground: 0x826760,
     dir: [-36, 47, 8],
-    direct: 0.4,
+    direct: 0.17,
     sky: 0.38,
     saturation: 0.36,
     env: 0.105,
@@ -183,21 +185,27 @@ export class Atmosphere {
     this.night = this.uniforms.night.value = lerp(this.night, light.night)
     this.uniforms.warm.value = lerp(this.uniforms.warm.value, light.saturation)
     this.fog.color.lerp(this.t.setHex(light.fog), f)
-    this.fog.density = [0.005, 0.0047, 0.0044][quality]
+    this.fog.density = [0.0037, 0.0031, 0.0028, 0.0025][quality]
     this.scene.environmentIntensity = lerp(this.scene.environmentIntensity, light.env)
     this.ambient.color.lerp(this.t.setHex(light.ambient), f)
     this.ambient.groundColor.lerp(this.t.setHex(light.ground), f)
     this.ambient.intensity = lerp(this.ambient.intensity, light.sky)
     this.sun.color.lerp(this.t.setHex(light.sun), f)
     this.sun.intensity = lerp(this.sun.intensity, light.direct)
-    const [x, y, z] = light.dir
+    const [x, y, z] = solarDirection(toGeo(p), solarTimes[time])
+    const size = [512, 1024, 1536, 2048][quality]
+    if (size !== this.sun.shadow.mapSize.x) {
+      this.sun.shadow.map?.dispose()
+      this.sun.shadow.map = null
+      this.sun.shadow.mapSize.set(size, size)
+    }
     this.sun.target.position.set(p.x, elevation(p.x, p.y), -p.y)
     this.distanceHaze.position.copy(this.sun.target.position)
     this.sun.position.copy(this.sun.target.position)
-    this.sun.position.x += x
-    this.sun.position.y += y
-    this.sun.position.z += z
-    this.sun.castShadow = quality > 0
+    this.sun.position.x += x * 80
+    this.sun.position.y += Math.max(0.085, y) * 80
+    this.sun.position.z += z * 80
+    this.sun.castShadow = quality > 0 && y > 0
   }
   dispose() {
     this.distanceHaze.geometry.dispose()

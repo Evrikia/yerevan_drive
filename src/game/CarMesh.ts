@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { StreetProbe } from './StreetProbe'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { vehicles, type Vehicle, type VehicleId } from '../data/vehicles'
@@ -277,6 +278,8 @@ function wheel(v: Vehicle, coupe: boolean) {
 
 export class CarMesh {
   readonly group = new T.Group()
+  readonly probe = new StreetProbe()
+  private readonly shadow: ReturnType<typeof contactShadow>
   private readonly body = new T.Group()
   private readonly nose = new T.Group()
   private readonly hubs: T.Group[] = []
@@ -301,8 +304,10 @@ export class CarMesh {
     const chrome = metal(0xcdd1dc, 0.22, 0.91),
       brushed = metal(0x535868, 0.42, 0.77),
       glass = metal(0x101d2b, 0.133, 0.57)
+    this.probe.apply(paint)
+    this.probe.apply(glass)
     glass.transparent = true
-    glass.opacity = 0.74
+    glass.opacity = 0.61
     glass.forceSinglePass = true
     const lens = metal(0x660409, 0.16, 0.46),
       carbon = metal(0x1e2027, 0.3, 0.58)
@@ -318,7 +323,8 @@ export class CarMesh {
     this.panel = new T.Group()
     this.body.add(this.nose, this.panel)
     this.beam = headlights(v)
-    this.group.add(this.body, this.beam, contactShadow(v))
+    this.shadow = contactShadow(v)
+    this.group.add(this.body, this.beam, this.shadow)
     const baseWheel = wheel(v, coupe)
     for (const end of sides)
       for (const side of sides) {
@@ -445,7 +451,11 @@ export class CarMesh {
           const h = mix(0.672 - 0.018 * u, 0.273 + 0.036 * u, t)
           const q = (shoulder(z) - h) / (shoulder(z) - sill)
           const taper =
-            q < 0.49 ? 1 : q < 0.7 ? mix(0.997, 0.972, (q - 0.49) / 0.21) : mix(0.972, 0.962, (q - 0.7) / 0.22)
+            q < 0.49
+              ? 1
+              : q < 0.7
+                ? mix(0.997, 0.972, (q - 0.49) / 0.21)
+                : mix(0.972, 0.962, (q - 0.7) / 0.22)
           const w = span(z) * taper + 0.009
           return [side * w, h, z]
         }
@@ -568,7 +578,15 @@ export class CarMesh {
         w = span(z),
         y = shoulder(z)
       const face = (x: number, h: number, out = 0): XYZ => [x * w, h, end * (L + 0.047 * (1 - x * x) + out)]
-      const band = (mat: T.Material, x0: number, x1: number, y0: number, y1: number, out: number, tip = 0) => {
+      const band = (
+        mat: T.Material,
+        x0: number,
+        x1: number,
+        y0: number,
+        y1: number,
+        out: number,
+        tip = 0,
+      ) => {
         p.surface(mat, 32, 2, (_i, _j, u, t) => {
           const x = mix(x0, x1, u)
           return face(x, mix(y0, y1, t) + tip * x * x, out)
@@ -775,10 +793,10 @@ export class CarMesh {
     this.updatePose(0, 0)
   }
 
-  // Project the footprint onto the same surveyed terrain as the roads. Its
+  // Project the footprint onto the same modelled terrain as the roads. Its
   // vertices are local to the pitched and banked chassis, so remove the
   // chassis tangent plane before applying the terrain height.
-  private drapeLights() {
+  private drapeLights(surface: typeof elevation) {
     this.group.updateMatrix()
     const e = this.group.matrix.elements
     const position = this.beam.geometry.attributes.position
@@ -788,7 +806,7 @@ export class CarMesh {
       const east = e[0] * x + e[8] * z + e[12],
         north = -(e[2] * x + e[10] * z + e[14])
       const planeHeight = e[1] * x + e[9] * z + e[13]
-      position.setY(i, (elevation(east, north) - planeHeight) / e[5])
+      position.setY(i, (surface(east, north) - planeHeight) / e[5])
     }
     position.needsUpdate = true
   }
@@ -799,7 +817,16 @@ export class CarMesh {
     this.body.position.set(h * Math.sin(roll), 0, -h * Math.sin(pitch))
   }
 
-  update(s: CarState, _dt: number, headlights: boolean, night: number, hood: boolean) {
+  update(
+    s: CarState,
+    _dt: number,
+    headlights: boolean,
+    night: number,
+    hood: boolean,
+    surface = elevation,
+    driver = false,
+  ) {
+    this.nose.visible = this.shadow.visible = !driver
     this.panel.visible = !hood
     this.tail.emissive.setHex(s.braking ? 0xff5240 : 0xff1620)
     this.tail.emissiveIntensity = s.braking ? 2.3 : 0.86 + night * 0.58
@@ -808,8 +835,9 @@ export class CarMesh {
     this.back.emissiveIntensity = s.gear < 0 ? 6 : 0.055
     this.lamp.emissiveIntensity = headlights ? 2.6 : 0.028
     this.beam.visible = headlights
-    this.beam.material.opacity = 0.075 + night * 0.46
-    if (headlights) this.drapeLights()
+    this.beam.material.opacity = 0.022 + night * 0.115
+    if (headlights) this.drapeLights(surface)
+    this.group.updateMatrix()
     this.updatePose(s.pitch, s.roll)
     const v = this.spec
     for (let i = 0; i < 4; i++) {
@@ -817,6 +845,11 @@ export class CarMesh {
       const hub = this.hubs[i],
         tire = this.tires[i]
       hub.visible = !hood
+      const e = this.group.matrix.elements,
+        px = hub.position.x,
+        pz = hub.position.z
+      const ground = surface(e[0] * px + e[8] * pz + e[12], -(e[2] * px + e[10] * pz + e[14]))
+      hub.position.y = v.radius + Math.max(-0.1, Math.min(0.1, ground - e[13] - e[1] * px - e[9] * pz))
       const tan = Math.tan(s.steer)
       hub.rotation.y = i < 2 ? -Math.atan(tan / (1 - (side * v.track * tan) / (2 * v.wheelbase))) : 0
       const dist = i === 0 ? s.fl : i === 1 ? s.fr : i === 2 ? s.rl : s.rr
@@ -824,6 +857,7 @@ export class CarMesh {
     }
   }
   dispose() {
+    this.probe.dispose()
     const geometries = new Set<T.BufferGeometry>(),
       materials = new Set<T.Material>()
     this.group.traverse((obj) => {

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { structures } from './Structures'
 import { distance, type Point } from '../map/Coordinates'
 import type { WorldIndex } from '../map/WorldIndex'
 import { elevation } from './Terrain'
@@ -39,6 +40,34 @@ function paving(name: string, tint: number, rich = true) {
 
 class Materials {
   asphalt = paving('asphalt_04', 0x90929a)
+  walkway = paving('concrete_pavement', 0xe5cfb4, false)
+  cover = new T.MeshStandardMaterial({
+    side: T.DoubleSide,
+    alphaTest: 0.45,
+    metalness: 0.52,
+    roughness: 0.75,
+    map: painted((c) => {
+      c.beginPath()
+      c.arc(128, 128, 126, 0, 2 * Math.PI)
+      c.clip()
+      c.fillStyle = '#342f2c'
+      c.fillRect(0, 0, 256, 256)
+      c.strokeStyle = '#887c70'
+      c.lineWidth = 4
+      for (let j = 12; j <= 120; j += 11) {
+        c.beginPath()
+        c.arc(128, 128, j, 0, Math.PI * 2)
+        c.stroke()
+      }
+      for (let j = 0; j < 18; j++) {
+        const a = (j * Math.PI) / 9
+        c.beginPath()
+        c.moveTo(128, 128)
+        c.lineTo(128 + 110 * Math.cos(a), 128 + 110 * Math.sin(a))
+        c.stroke()
+      }
+    }),
+  })
   paving = paving('cobblestone_floor_01', 0xfbe6d4, false)
   sidewalk = paving('concrete_pavement', 0xfff4e7)
   gravel = paving('gravel_floor', 0x988e85, false)
@@ -131,6 +160,17 @@ class Materials {
     }),
   })
   constructor() {
+    this.paint.onBeforeCompile = (s) => {
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+    #include <map_fragment>
+    float grain=texture2D(map,vMapUv*4.25).r;
+    float erosion=smoothstep(.08,.26,grain)*.49+.51;
+    diffuseColor.rgb*=erosion;
+    `,
+      )
+    }
     const worn = texture('asphalt_02')
     this.asphalt.onBeforeCompile = (shader) => {
       shader.uniforms.wornRoad = { value: worn }
@@ -152,8 +192,8 @@ class Materials {
     vec2 d=abs(fract(cell)-.5)-vec2(.037+.18*k,.081+.24*k);
     float sd=max(d.x,d.y)+.012*(alt.r-.2);
     float aa=max(.0018,fwidth(sd));
-    float cut=step(.76,k)*(1.-smoothstep(-aa,aa,sd));
-    float seam=step(.76,k)*(1.-smoothstep(.001,.004+aa,abs(sd)));
+    float cut=step(.94,k)*(1.-smoothstep(-aa,aa,sd));
+    float seam=step(.94,k)*(1.-smoothstep(.001,.004+aa,abs(sd)));
     diffuseColor.rgb*=1.-.26*cut-.29*seam;
    `,
         )
@@ -291,14 +331,14 @@ export class Streets {
       this.current = undefined
     }
     if (!this.busy && (distance(this.center, p) > 75 || quality !== this.quality)) {
-      const radius = quality === 2 ? 255 : quality === 0 ? 175 : 218
+      const radius = [175, 218, 255, 300][quality]
       this.pending = { x: p.x, y: p.y }
       this.quality = quality
       this.busy = true
       const roads = this.world.roads(p, radius + 18)
       const areas = this.world
         .areas(p, radius)
-        .filter((a) => ['paving', 'forest', 'park', 'water'].includes(a.kind))
+        .filter((a) => ['paving', 'walk', 'forest', 'park', 'water'].includes(a.kind))
       this.worker.postMessage({
         p: this.pending,
         roads,
@@ -315,15 +355,21 @@ export class Streets {
   private rebuild(batch: RoadBatch) {
     const { x, y } = this.center
     clear(this.group)
+    const terrain = structures(
+      this.group,
+      this.world.roads(this.center, [194, 238, 278, 324][this.quality]),
+      this.mats,
+    )
     const ground = new T.PlaneGeometry(680, 680, 94, 94).rotateX(-Math.PI / 2)
     const pos = ground.getAttribute('position'),
       uv = ground.getAttribute('uv')
     for (let i = 0; i < pos.count; i++) {
       const X = x + pos.getX(i),
         Y = y - pos.getZ(i)
-      pos.setXYZ(i, X, elevation(X, Y) - 0.139, -Y)
+      pos.setXYZ(i, X, terrain({ x: X, y: Y }) - 0.139, -Y)
       uv.setXY(i, X / 6, Y / 6)
     }
+    ground.computeVertexNormals()
     const base = new T.Mesh(ground, this.quality === 0 ? this.lowGround : this.mats.ground)
     base.receiveShadow = true
     this.group.add(base)
@@ -337,7 +383,7 @@ export class Streets {
           z = v[i + 2]
         v[i + 1] = elevation(x, y) + z
         v[i + 2] = -y
-        if (key === 'arrow' || key === 'drain') {
+        if (key === 'arrow' || key === 'drain' || key === 'cover') {
           const n = (i / 3) % 6
           uv[u] = n === 2 || n === 3 || n === 5 ? 1 : 0
           uv[u + 1] = n === 0 || n === 2 || n === 3 ? 1 : 0
@@ -351,11 +397,11 @@ export class Streets {
       geo.setAttribute('uv', new T.BufferAttribute(uv, 2))
       geo.computeVertexNormals()
       let mat: T.Material = this.mats[key]
-      if (this.quality === 0 && mat instanceof T.MeshStandardMaterial) {
+      if (this.quality === 0 && mat instanceof T.MeshStandardMaterial && key !== 'cover') {
         if (!this.cheap.has(key)) {
           const flat = new T.MeshLambertMaterial({ map: mat.map, color: mat.color, side: T.DoubleSide })
           if (key === 'asphalt') flat.onBeforeCompile = this.mats.asphalt.onBeforeCompile
-          if (flat.map) flat.map.anisotropy = 1
+          if (key === 'paint') flat.onBeforeCompile = this.mats.paint.onBeforeCompile
           this.cheap.set(key, flat)
         }
         mat = this.cheap.get(key)!

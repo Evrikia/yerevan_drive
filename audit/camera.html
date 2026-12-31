@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Camera comparison • Yerevan Drive</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      padding: 2.5vw;
+      max-width: 1700px;
+      background: #0a1721;
+      color: #eff4f4;
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+    }
+    header,
+    nav,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 12px 0;
+    }
+    h1 {
+      font-size: 26px;
+      margin: 0 auto 0 0;
+      letter-spacing: -0.6px;
+    }
+    label,
+    small,
+    p {
+      color: #a4bccb;
+      font-size: 13px;
+    }
+    a {
+      color: #7ae3d1;
+    }
+    button,
+    input,
+    select,
+    .file {
+      font: inherit;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #385365;
+      background: #182e3d;
+      color: #edf3f5;
+    }
+    button,
+    select,
+    .file {
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: progress;
+    }
+    button:hover,
+    .file:hover {
+      border-color: #7ae3d1;
+    }
+    #run {
+      background: #79e2ce;
+      color: #0a1721;
+      font-weight: 600;
+    }
+    fieldset {
+      margin: 0;
+      padding: 12px;
+      border: 0;
+      background: #102432;
+      border-radius: 8px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(122px, 1fr));
+      gap: 12px;
+    }
+    label input,
+    fieldset select {
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    section {
+      position: relative;
+    }
+    figure {
+      margin: 0;
+      position: relative;
+      background: #132633;
+    }
+    img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    #overlay {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+    }
+    #opacity {
+      width: 170px;
+      vertical-align: middle;
+      accent-color: #79e2ce;
+    }
+    #msg {
+      color: #80e7d1;
+    }
+    main.blend,
+    main.single {
+      grid-template-columns: 1fr;
+      max-width: 1080px;
+      margin: auto;
+    }
+    main.blend section:first-child,
+    main.single section:first-child {
+      display: none;
+    }
+    iframe {
+      position: fixed;
+      left: 0;
+      top: 0;
+      opacity: 0.001;
+      pointer-events: none;
+      border: 0;
+      z-index: -1;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 720px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      select {
+        max-width: 90vw;
+      }
+    }
+  </style>
+  <header>
+    <h1>Camera comparison</h1>
+    <select aria-label="View" id="preset"></select
+    ><a id="map" href="./">Coverage ↗</a>
+  </header>
+  <p id="intro">
+    Historical photographs and inferred December 2026 geometry. Lens, height and heading are estimates.
+    Lighting uses a December preset. These views cannot establish survey accuracy.
+  </p>
+  <form>
+    <fieldset id="params"></fieldset>
+    <nav>
+      <button id="run">Render in game</button><button id="save" type="button">Save camera</button
+      ><label class="file" id="import">Load JSON<input hidden type="file" id="load" accept=".json" /></label>
+      <label class="file"
+        >Local reference<input hidden id="file" type="file" accept="image/png,image/jpeg,image/webp"
+      /></label>
+      <a id="download" download="scene.jpg">Save capture ↓</a><span role="status" id="msg"></span>
+    </nav>
+  </form>
+  <main>
+    <section>
+      <figure><img id="ref" alt="Reference photograph" /></figure>
+      <p id="credit"></p>
+    </section>
+    <section>
+      <figure><img id="game" alt="Game camera" /><img id="overlay" alt="" /></figure>
+      <p id="caption"></p>
+    </section>
+  </main>
+  <footer>
+    <button id="pair">Side by side</button><button id="blend">Overlay</button><span>Reference opacity</span
+    ><input type="range" id="opacity" aria-label="Reference opacity" min="0" max="100" value="50" /><output
+      >50%</output
+    >
+  </footer>
+  <small
+    >Image credit applies to each reference.
+    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> ·
+    <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a> · Map data ©
+    <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></small
+  >
+  <script type="module">
+    const content = /*OFFLINE*/ null,
+      $ = (q) => document.querySelector(q),
+      get = async (p) => (await fetch(p)).json()
+    const views = content?.views || (await get('./views.json')),
+      sources = content?.sources || (await get('./references.json'))
+    const records =
+      content?.records || (await get('../docs/reconstruction/survey/cameras.json').catch(() => []))
+    const keys = {
+      lat: 'Latitude',
+      lng: 'Longitude',
+      eye: 'Eye height (m)',
+      altitude: 'Altitude (m, auto)',
+      heading: 'Heading (°)',
+      pitch: 'Pitch (°)',
+      roll: 'Roll (°)',
+      fov: 'Vertical FOV (°)',
+      width: 'Width (px)',
+      height: 'Height (px)',
+      lighting: 'Lighting',
+      quality: 'Quality',
+    }
+    const options = {
+      lighting: ['Morning', 'Golden Hour', 'Dusk', 'Night'],
+      quality: ['Low', 'Medium', 'High', 'Ultra', 'Auto'],
+    }
+    const limits = {
+      width: [240, 4096],
+      height: [240, 4096],
+      fov: [2, 150],
+      eye: [0.1, 200],
+      pitch: [-90, 90],
+      lat: [39, 41],
+      lng: [43, 46],
+    }
+    for (const [key, title] of Object.entries(keys)) {
+      const l = document.createElement('label'),
+        c = document.createElement(options[key] ? 'select' : 'input')
+      l.append(title, c)
+      $('#params').append(l)
+      c.id = key
+      if (options[key]) for (const v of options[key]) c.add(new Option(v, v))
+      else {
+        c.type = 'number'
+        c.required = key !== 'altitude'
+        c.step = ['width', 'height'].includes(key) ? 1 : 'any'
+        if (limits[key]) [c.min, c.max] = limits[key]
+      }
+      c.disabled = !!content
+    }
+    for (const v of views) $('#preset').add(new Option(v.title, v.id))
+    let current, meta, local
+    function setForm(v) {
+      for (const key of Object.keys(keys)) $('#' + key).value = v[key] ?? (key === 'quality' ? 'Low' : '')
+    }
+    function data() {
+      const obj = {}
+      for (const key of Object.keys(keys)) {
+        const c = $('#' + key)
+        if (c.value !== '') obj[key] = options[key] ? c.value : +c.value
+      }
+      return obj
+    }
+    function show(src, m) {
+      meta = m
+      $('#game').src = src
+      $('#download').href = src
+      $('#caption').textContent = [
+        m.quality || 'Low',
+        m.lighting,
+        m.width + ' × ' + m.height,
+        'alt. ' + (m.altitude?.toFixed(2) ?? 'unknown') + ' m',
+        m.heading + '° bearing',
+      ].join(' · ')
+    }
+    function blend(b) {
+      $('main').classList.toggle('blend', b)
+      $('#overlay').style.opacity = b ? $('#opacity').value / 100 : 0
+      $('output').textContent = $('#opacity').value + '%'
+    }
+    function reference(url, text, link) {
+      $('main').classList.toggle('single', !url)
+      $('footer').hidden = !url
+      $('#credit').textContent = text
+      if (link) {
+        const a = document.createElement('a')
+        a.href = link
+        a.textContent = ' · Source ↗'
+        $('#credit').append(a)
+      }
+      if (url) $('#ref').src = $('#overlay').src = url
+      blend(false)
+    }
+    function shape(v) {
+      for (const el of document.querySelectorAll('figure')) el.style.aspectRatio = v.width + '/' + v.height
+    }
+    function reset() {
+      current = views.find((v) => v.id === $('#preset').value)
+      const record = records.find((r) => r.id === current.id),
+        source = sources.find((s) => s.file === current.image)
+      setForm(current)
+      shape(current)
+      reference(
+        current.image && (content?.photos[current.image] || './photos/' + current.image),
+        current.source || '',
+        source?.url,
+      )
+      if (record)
+        show(content?.images[current.id] || '../docs/reconstruction/survey/' + current.id + '.jpg', record)
+      else {
+        meta = undefined
+        $('#game').removeAttribute('src')
+        $('#caption').textContent = 'Render this view'
+      }
+      $('#msg').textContent = record ? 'Recorded camera' : ''
+    }
+    $('#preset').onchange = reset
+    $('#pair').onclick = () => blend(false)
+    $('#blend').onclick = $('#opacity').oninput = () => blend(true)
+    $('#file').onchange = (e) => {
+      if (!e.target.files[0]) return
+      if (local) URL.revokeObjectURL(local)
+      local = URL.createObjectURL(e.target.files[0])
+      reference(local, 'Local file · stays in this browser')
+    }
+    $('#load').onchange = async (e) => {
+      try {
+        const v = JSON.parse(await e.target.files[0].text())
+        setForm(v)
+        $('#msg').textContent = 'Loaded settings · render to update'
+      } catch {
+        $('#msg').textContent = 'Invalid camera file'
+      }
+    }
+    $('#save').onclick = () => {
+      if (!content && !$('form').reportValidity()) return
+      const obj =
+        meta && $('#msg').textContent !== 'Settings changed' && !$('#msg').textContent.startsWith('Loaded')
+          ? meta
+          : data()
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }))
+      a.download = 'camera.json'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    }
+    $('#params').oninput = () => {
+      $('#msg').textContent = 'Settings changed'
+      meta = undefined
+    }
+    $('form').onsubmit = async (e) => {
+      e.preventDefault()
+      if (content) return
+      const v = data(),
+        frame = document.createElement('iframe')
+      frame.width = v.width
+      frame.height = v.height
+      frame.src = '/?audit=1'
+      $('#run').disabled = $('#params').disabled = $('#preset').disabled = true
+      $('#msg').textContent = 'Loading the game…'
+      try {
+        document.body.append(frame)
+        const start = performance.now(),
+          w = frame.contentWindow
+        async function wait(fn) {
+          while (!fn()) {
+            if (performance.now() - start > 120000) throw Error('Timed out waiting for WebGL')
+            await new Promise((r) => setTimeout(r, 100))
+          }
+        }
+        await wait(() => w.drive?.layer?.ready && w.document.querySelector('#loading').hidden)
+        const s = w.document.createElement('script')
+        s.type = 'module'
+        s.textContent = "import {observe} from '/audit/observe.js';window.projectView=observe"
+        w.document.body.append(s)
+        await wait(() => w.projectView)
+        w.drive.act('quality:' + v.quality)
+        w.drive.act('start')
+        $('#msg').textContent = 'Rendering…'
+        const result = await w.projectView(v)
+        shape(v)
+        show(result.frame, result.metadata)
+        $('#msg').textContent = 'Captured'
+      } catch (e) {
+        $('#msg').textContent = e.message
+        meta = undefined
+      } finally {
+        frame.remove()
+        $('#run').disabled = $('#params').disabled = $('#preset').disabled = false
+      }
+    }
+    reset()
+    if (content) {
+      $('#map').hidden = $('#run').hidden = $('#import').hidden = true
+    } else if (location.search) {
+      const params = new URLSearchParams(location.search)
+      for (const k of ['lat', 'lng', 'heading']) if (params.has(k)) $('#' + k).value = params.get(k)
+      reference(null, '')
+      $('#msg').textContent = 'Settings changed'
+      $('#game').removeAttribute('src')
+      $('#caption').textContent = 'Render the selected road'
+      meta = undefined
+    }
+  </script>
+</html>

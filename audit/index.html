@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Street coverage • Yerevan Drive</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      display: grid;
+      grid-template-columns: 355px 1fr;
+      background: #0a1721;
+      color: #e8eff1;
+      font:
+        14px/1.52 system-ui,
+        sans-serif;
+    }
+    aside {
+      padding: 25px;
+      overflow: auto;
+      background: #11232f;
+      border-right: 1px solid #304554;
+      height: 100dvh;
+    }
+    h1,
+    h2 {
+      margin: 6px 0 12px;
+      font-size: 25px;
+      letter-spacing: -0.6px;
+    }
+    h2 {
+      font-size: 17px;
+      margin-top: 12px;
+    }
+    small,
+    label {
+      display: block;
+      color: #9fb7c4;
+      font-size: 12px;
+    }
+    strong,
+    a {
+      color: #80e7d1;
+    }
+    button,
+    select,
+    input {
+      font: inherit;
+      border: 1px solid #455968;
+      border-radius: 6px;
+      color: inherit;
+      background: #1b303e;
+      padding: 8px;
+    }
+    button:hover {
+      background: #365162;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    input,
+    select {
+      width: 100%;
+      margin: 4px 0 8px;
+    }
+    form {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+    form > :first-child {
+      grid-column: 1/-1;
+    }
+    #legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px 15px;
+      margin-top: 16px;
+      font-size: 12px;
+    }
+    i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 6px;
+    }
+    main {
+      height: 100dvh;
+      position: relative;
+      overflow: hidden;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    nav,
+    footer {
+      background: #11232fec;
+      border-radius: 8px;
+      position: absolute;
+      padding: 6px;
+      left: 14px;
+    }
+    nav {
+      top: 14px;
+    }
+    footer {
+      bottom: 12px;
+      font-size: 12px;
+    }
+    #detail {
+      margin: 16px 0;
+      overflow-wrap: anywhere;
+      border-top: 1px solid #455968;
+    }
+    #detail p {
+      margin: 9px 0;
+    }
+    #detail button {
+      margin-right: 6px;
+    }
+    #totals {
+      padding-top: 12px;
+    }
+    #detail small {
+      font-size: 13px;
+    }
+    @media (max-width: 750px) {
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      main {
+        height: 46dvh;
+        order: -1;
+      }
+      aside {
+        height: 54dvh;
+        padding: 16px;
+      }
+    }
+  </style>
+  <aside>
+    <small>YEREVAN DRIVE　 /　 DEC 2026　 /　 v2</small>
+    <h1>Street coverage</h1>
+    <form>
+      <label
+        >Street name, way ID or way/node-pair/part<input
+          id="search"
+          type="search"
+          placeholder="Mashtots or 307787275"
+      /></label>
+      <label
+        >District<select id="district">
+          <option value="">All districts</option>
+        </select></label
+      >
+      <label
+        >Network<select id="status">
+          <option value="">All segments</option>
+        </select></label
+      >
+      <button>Fit results</button><button type="reset">Clear filters</button>
+    </form>
+    <div id="totals" role="status">Reading local inventory…</div>
+    <div id="legend"></div>
+    <section id="detail"></section>
+    <small
+      >Coverage describes the installed model. Physical accuracy, current imagery in both directions and curb
+      error remain unknown. Select a line, drag to pan and scroll to zoom.</small
+    >
+  </aside>
+  <main>
+    <canvas aria-label="Interactive street coverage, north up"></canvas>
+    <nav>
+      <button id="plus">＋</button> <button id="minus">−</button> <button id="reset">Fit</button>
+      <span id="scale"></span>
+    </nav>
+    <footer>
+      ↑ N　 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · ODbL
+    </footer>
+  </main>
+  <script type="module">
+    const $ = (q) => document.querySelector(q),
+      encoded = '__INVENTORY__',
+      offline = encoded.length > 100
+    const body = offline
+      ? new Blob([Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))]).stream()
+      : (await fetch('./inventory.bin')).body
+    const { segments, ways } = await new Response(body.pipeThrough(new DecompressionStream('gzip'))).json()
+    const kinds = {
+      verified: ['Verified', '#a4f585'],
+      inferred: ['Inferred', '#4dd8c2'],
+      disconnected: ['Disconnected', '#f9bf62'],
+      'one-way-unreachable': ['One-way gap', '#e39afe'],
+      missing: ['Vehicle gap', '#ff5e65'],
+      walk: ['Pedestrian / cycle', '#7d8fa8'],
+      'walk-missing': ['Path gap', '#fb92b0'],
+      suspect: ['Check crossing', '#fff4ac'],
+    }
+    for (const [key, [label, color]] of Object.entries(kinds)) {
+      $('#status').add(new Option(label, key))
+      const item = document.createElement('span'),
+        dot = document.createElement('i')
+      dot.style.background = color
+      item.append(dot, label)
+      $('#legend').append(item)
+    }
+    for (const d of [...new Set(segments.map((s) => s[7]))].sort()) $('#district').add(new Option(d, d))
+    const canvas = $('canvas'),
+      ctx = canvas.getContext('2d'),
+      all = segments.map((s, i) => i)
+    const id = (s) => s.slice(0, 3).join('/'),
+      names = Object.fromEntries(
+        Object.entries(ways).map(([i, w]) => [i, w.slice(1, 3).join(' ').toLowerCase()]),
+      )
+    let list = all,
+      x = 0,
+      y = 0,
+      k = 0.001,
+      w,
+      h,
+      pick,
+      reverse = false,
+      scheduled = false
+    function render() {
+      if (scheduled) return
+      scheduled = true
+      requestAnimationFrame(() => {
+        scheduled = false
+        ctx.clearRect(0, 0, w, h)
+        const toX = (a) => (a - x) * k + w / 2,
+          toY = (b) => (y - b) * k + h / 2
+        const groups = Object.fromEntries(Object.keys(kinds).map((t) => [t, new Path2D()]))
+        for (const i of list) {
+          const s = segments[i],
+            a = toX(s[3]),
+            b = toY(s[4]),
+            c = toX(s[5]),
+            d = toY(s[6])
+          if (Math.max(a, c) < 0 || Math.max(b, d) < 0 || Math.min(a, c) > w || Math.min(b, d) > h) continue
+          const path = groups[s[14] ? 'suspect' : s[8]]
+          path.moveTo(a, b)
+          path.lineTo(c, d)
+        }
+        ctx.lineCap = 'round'
+        for (const key of [
+          'walk',
+          'inferred',
+          'disconnected',
+          'one-way-unreachable',
+          'walk-missing',
+          'missing',
+          'suspect',
+        ]) {
+          ctx.strokeStyle = kinds[key][1]
+          ctx.lineWidth =
+            key === 'walk'
+              ? 0.7
+              : key === 'inferred'
+                ? Math.min(5, 1 + 80 * k)
+                : key.includes('missing') || key === 'suspect'
+                  ? 5
+                  : 2.2
+          ctx.stroke(groups[key])
+        }
+        if (pick) {
+          let a = toX(pick[reverse ? 5 : 3]),
+            b = toY(pick[reverse ? 6 : 4]),
+            c = toX(pick[reverse ? 3 : 5]),
+            d = toY(pick[reverse ? 4 : 6])
+          ctx.beginPath()
+          ctx.moveTo(a, b)
+          ctx.lineTo(c, d)
+          ctx.strokeStyle = '#fff'
+          ctx.lineWidth = 5
+          ctx.stroke()
+          ctx.save()
+          ctx.translate(c, d)
+          ctx.rotate(Math.atan2(d - b, c - a))
+          ctx.beginPath()
+          ctx.moveTo(8, 0)
+          ctx.lineTo(-7, -7)
+          ctx.lineTo(-7, 7)
+          ctx.closePath()
+          ctx.fillStyle = 'white'
+          ctx.fill()
+          ctx.restore()
+        }
+        $('#scale').textContent =
+          '　100 px ≈ ' + (1 / k).toLocaleString('en', { maximumFractionDigits: 1 }) + ' m'
+      })
+    }
+    function fit() {
+      let l = Infinity,
+        r = -Infinity,
+        b = Infinity,
+        t = -Infinity
+      for (const i of list) {
+        const s = segments[i]
+        l = Math.min(l, s[3], s[5])
+        r = Math.max(r, s[3], s[5])
+        b = Math.min(b, s[4], s[6])
+        t = Math.max(t, s[4], s[6])
+      }
+      if (list.length) {
+        x = (l + r) / 2
+        y = (b + t) / 2
+        k = Math.min(0.08, (0.91 * w) / (r - l), (0.91 * h) / (t - b))
+      }
+      render()
+    }
+    function resize() {
+      w = canvas.clientWidth
+      h = canvas.clientHeight
+      const ratio = Math.min(2, devicePixelRatio)
+      canvas.width = w * ratio
+      canvas.height = h * ratio
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+      render()
+    }
+    function geo(x, y) {
+      const rad = Math.PI / 180,
+        R = 6378137 * Math.cos(40.1776 * rad)
+      return [
+        Math.atan(Math.sinh(Math.asinh(Math.tan(40.1776 * rad)) + y / (R * 100))) / rad,
+        44.5126 + x / (100 * R * rad),
+      ].map((n) => n.toFixed(6))
+    }
+    function info() {
+      const box = $('#detail')
+      box.replaceChildren()
+      if (!pick) return
+      const s = pick,
+        u = ways[s[0]],
+        start = reverse ? 5 : 3,
+        end = reverse ? 3 : 5
+      const first = geo(s[start], s[start + 1]),
+        last = geo(s[end], s[end + 1])
+      const heading = (360 + (Math.atan2(s[end] - s[start], s[end + 1] - s[start + 1]) * 180) / Math.PI) % 360
+      const add = (t, txt) => {
+        let el = document.createElement(t)
+        el.textContent = txt
+        box.append(el)
+        return el
+      }
+      add('h2', u[1] || u[2] || 'Unnamed ' + u[0])
+      add('strong', id(s) + '　 ·　 ' + s[9].toFixed(1) + ' m')
+      add('p', s[7] + ' · ' + u[0] + ' · ' + kinds[s[8]][0] + (s[14] ? ' · Check grade crossing' : ''))
+      add('small', first.join(', ') + ' → ' + last.join(', ') + ' · ' + heading.toFixed(1) + '°')
+      add(
+        'p',
+        (u[6] & 1 ? 'One-way' : 'No one-way flag') +
+          (u[6] & 2 ? ' · bridge' : '') +
+          (u[6] & 4 ? ' · tunnel' : '') +
+          ' · layer ' +
+          u[7] +
+          ' · ' +
+          (u[11] || ''),
+      )
+      add(
+        'small',
+        'OSM lanes ' +
+          (u[4] || '?') +
+          ' · surface ' +
+          (u[5] || '?') +
+          ' · width ' +
+          (u[8] || '?') +
+          ' · model ' +
+          (u[3] ? u[3] + ' m' : '—'),
+      )
+      add('p', 'Vehicle links at source nodes ' + s[reverse ? 13 : 12] + ' → ' + s[reverse ? 12 : 13])
+      for (const l of [true, false]) {
+        const f = s[l !== reverse ? 10 : 11].slice()
+        if (reverse) f.reverse()
+        add('small', (l ? 'Left' : 'Right') + ' candidates · ' + (f.join(', ') || 'none within 24 m'))
+      }
+      add(
+        'p',
+        'Needed in both directions · dated geotagged views of both sides, junctions and furniture, surveyed curbs, grades and lane widths.' +
+          (s[8] === 'missing' ? ' Check emergency-only access before adding a link.' : ''),
+      )
+      add('button', 'Reverse view').onclick = () => {
+        reverse = !reverse
+        info()
+        render()
+      }
+      add('button', 'Locate').onclick = () => {
+        x = (s[3] + s[5]) / 2
+        y = (s[4] + s[6]) / 2
+        k = Math.min(0.06, Math.min(w, h) / Math.max(1, s[9] * 170))
+        render()
+      }
+      if (!offline) {
+        const a = add('a', 'Camera ↗')
+        a.href = 'camera.html?lat=' + first[0] + '&lng=' + first[1] + '&heading=' + heading.toFixed(2)
+      }
+    }
+    function filter() {
+      const d = $('#district').value,
+        state = $('#status').value,
+        q = $('#search').value.trim().toLowerCase()
+      list = all.filter((i) => {
+        const s = segments[i]
+        return (
+          (!d || s[7] === d) &&
+          (!state || (state === 'suspect' ? s[14] : s[8] === state)) &&
+          (!q || names[s[0]].includes(q) || id(s).startsWith(q))
+        )
+      })
+      $('#totals').textContent =
+        list.length.toLocaleString('en') +
+        ' parts · ' +
+        (list.reduce((m, i) => m + segments[i][9], 0) / 1000).toFixed(2) +
+        ' km · 0 verified'
+      pick = list.length === 1 ? segments[list[0]] : null
+      reverse = false
+      info()
+      fit()
+    }
+    $('form').onsubmit = (e) => {
+      e.preventDefault()
+      filter()
+    }
+    $('form').onreset = () => setTimeout(filter, 0)
+    $('#district').onchange = $('#status').onchange = filter
+    function zoom(f, a = w / 2, b = h / 2) {
+      const next = Math.min(0.6, Math.max(0.00004, k * f))
+      x += (a - w / 2) * (1 / k - 1 / next)
+      y -= (b - h / 2) * (1 / k - 1 / next)
+      k = next
+      render()
+    }
+    $('#plus').onclick = () => zoom(2)
+    $('#minus').onclick = () => zoom(0.5)
+    $('#reset').onclick = fit
+    canvas.onwheel = (e) => {
+      e.preventDefault()
+      zoom(Math.exp(-e.deltaY * 0.002), e.offsetX, e.offsetY)
+    }
+    let down
+    canvas.onpointerdown = (e) => {
+      canvas.setPointerCapture(e.pointerId)
+      down = [e.offsetX, e.offsetY, x, y]
+    }
+    canvas.onpointermove = (e) => {
+      if (!down) return
+      x = down[2] - (e.offsetX - down[0]) / k
+      y = down[3] + (e.offsetY - down[1]) / k
+      render()
+    }
+    canvas.onpointercancel = () => (down = null)
+    canvas.onpointerup = (e) => {
+      if (!down) return
+      const drag = Math.hypot(e.offsetX - down[0], e.offsetY - down[1])
+      down = null
+      if (drag > 5) return
+      const a = x + (e.offsetX - w / 2) / k,
+        b = y - (e.offsetY - h / 2) / k
+      let min = 15 / k
+      pick = null
+      for (const i of list) {
+        const s = segments[i],
+          dx = s[5] - s[3],
+          dy = s[6] - s[4],
+          t = Math.min(1, Math.max(0, ((a - s[3]) * dx + (b - s[4]) * dy) / (dx * dx + dy * dy || 1)))
+        const dist = Math.hypot(a - s[3] - t * dx, b - s[4] - t * dy)
+        if (dist < min) {
+          min = dist
+          pick = s
+        }
+      }
+      reverse = false
+      info()
+      render()
+    }
+    window.onresize = resize
+    resize()
+    filter()
+  </script>
+</html>

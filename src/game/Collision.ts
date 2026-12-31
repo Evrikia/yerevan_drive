@@ -8,7 +8,27 @@ function along(x: number, y: number, dx: number, dy: number): number {
 }
 
 function separated(pose: Pose, area: Area, roads: Road[]): boolean {
-  if (area.kind !== 'building' && area.kind !== 'water' && area.kind !== 'runway' && area.kind !== 'restricted')
+  if (area.kind === 'barrier') {
+    if (area.height < 0.39 || area.use === 'hedge') return true
+    // Ignore barrier lines where a mapped motor lane passes through a gate.
+    for (const road of roads) {
+      for (let i = 1; i < road.points.length; i++) {
+        const a = road.points[i - 1],
+          b = road.points[i],
+          dx = b.x - a.x,
+          dy = b.y - a.y
+        const t = along(pose.x - a.x, pose.y - a.y, dx, dy)
+        if (Math.hypot(pose.x - a.x - dx * t, pose.y - a.y - dy * t) < road.width / 2 - 0.6) return true
+      }
+    }
+    return false
+  }
+  if (
+    area.kind !== 'building' &&
+    area.kind !== 'water' &&
+    area.kind !== 'runway' &&
+    area.kind !== 'restricted'
+  )
     return true
   if (area.kind === 'building' && area.minHeight >= 2.2) return true
   for (const road of roads) {
@@ -49,9 +69,13 @@ export function clearPose(pose: Pose, areas: Area[], roads: Road[], length = 4.9
     v = length * 0.5
   for (const area of areas) {
     if (separated(pose, area, roads)) continue
-    if (containsPoint(pose.x, pose.y, area.rings)) return false
+    if (area.kind !== 'barrier' && containsPoint(pose.x, pose.y, area.rings)) return false
     for (const ring of area.rings) {
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      for (
+        let i = area.kind === 'barrier' ? 1 : 0, j = i === 1 ? 0 : ring.length - 1;
+        i < ring.length;
+        j = i++
+      ) {
         const a = ring[j],
           b = ring[i]
         const ax = (a.x - pose.x) * cos - (a.y - pose.y) * sin
@@ -121,9 +145,13 @@ export function collide(s: CarState, previous: Pose, id: VehicleId, areas: Area[
         bx = s.x + ux,
         by = s.y + uy
       nearest.squared = Infinity
-      const inside = containsPoint(s.x, s.y, area.rings)
+      const inside = area.kind !== 'barrier' && containsPoint(s.x, s.y, area.rings)
       for (const ring of area.rings) {
-        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        for (
+          let i = area.kind === 'barrier' ? 1 : 0, j = i === 1 ? 0 : ring.length - 1;
+          i < ring.length;
+          j = i++
+        ) {
           const a = ring[j],
             b = ring[i]
           const ex = b.x - a.x,

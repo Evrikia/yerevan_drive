@@ -30,8 +30,31 @@ The project samples the city at zoom 11 and the regional horizon at zoom 9, smoo
 | [Venice Sunset](https://polyhaven.com/a/venice_sunset) | Greg Zaal | 1k HDR lighting probe. Three.js prefilters it into a half-float environment map. Run `node scripts/prefilter.mjs` after installation with Chromium available to recreate reflection.bin. |
 | [Stone Tile Wall](https://polyhaven.com/a/stone_tile_wall) | Charlotte Baglioni | Tinted façade masonry |
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for eight site comparisons, dated photographs with licenses and the inferred building details. Only links to the references are included.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for eight site comparisons, dated photographs with licenses and the inferred building details. The original eight comparisons use links. The separate developer study below includes four historical images.
 
 ## Software and fonts
 
 See `package-lock.json` for exact versions. Three.js is MIT, MapLibre GL JS is BSD-3-Clause, Clipper is Boost-1.0, Tailwind CSS is MIT, and Lucide is ISC with Feather's MIT notice. Inter by Rasmus Andersson and Barlow / Barlow Condensed by Jeremy Tribby are SIL Open Font License 1.1. The static build includes [third-party notices](public/NOTICES.txt) at its root.
+
+## Developer street study
+
+[Photo manifest](audit/references.json) · [Camera estimates](audit/views.json) · [Capture metadata](docs/reconstruction/survey/cameras.json)
+
+The files below are unmodified Wikimedia Commons thumbnails. Names identify their local copies. Publication times refer to the original Commons upload, in UTC. The camera time zone is unverified. The historical files are included in the source and offline comparison viewer only. No personal images, license plates or photographic pixels from these references appear in any game material.
+
+| File and Commons page | Author | Capture date | Published | License |
+| --- | --- | --- | --- | --- |
+| [mashtots.jpg](https://commons.wikimedia.org/wiki/File:Yerevan_Mashtots_Avenue_2018.jpg) | Yerevantsi | 2018-04-16 | 2023-11-17, shadow-corrected revision 2023-11-19 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [street7.jpg](https://commons.wikimedia.org/wiki/File:Gorgagortsner_street,_Yerevan_02.jpg) | 23artashes | 2024-05-08 | 2024-05-17 | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [street2.jpg](https://commons.wikimedia.org/wiki/File:Artashisyan_street,_Yerevan_01.jpg) | 23artashes | 2022-03-03 | 2024-02-20 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [street3.jpg](https://commons.wikimedia.org/wiki/File:Artashisyan_street,_Yerevan_02.jpg) | 23artashes | 2022-03-03 | 2024-02-20 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+CC0 allows adaptation and redistribution. CC BY 4.0 requires credit, license link and indication of changes. Preserve these credits with copies. No model training or automated photogrammetry was performed. All third-party marks and personal rights remain with their holders.
+
+The [Google geo guidelines](https://about.google/brand-resource-center/products-and-services/geo-guidelines/) exclude using Earth output for reconstruction and extracting or tracing Street View. The [Yandex terms](https://yandex.com/legal/maps_termsofuse/en/) and [Panoramas description](https://yandex.com/support/maps/en/concept/panoramas.html) gave no separate production grant for this project. No Google Maps, Earth, Street View or Yandex image, measurement, mesh or tile was used. The [Mapillary license description](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data) describes share-alike obligations. No Mapillary sequence was verified and included. Reading a provider's terms does not establish coverage, permission for measurement, training, extraction or asset redistribution. Street-level availability on these services remains unverified.
+
+The derived street inventory, coverage table, gap list and map are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licensed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The captures and silent video depict work based on that data. Keep this attribution when sharing them. All gameplay images were exported directly from the game canvas except for the labelled opening screen.
+
+## Reproducing the materials
+
+The [material manifest](scripts/materials.json) lists the exact public asset URL, license, local name and SHA-256 for all 17 bundled source images. Run `python3 scripts/materials.py` to verify existing files. Add `--restore` to fetch only missing CC0 originals. A checksum mismatch stops restoration, and local edits are preserved. Run `node scripts/prefilter.mjs` to derive the separate reflection map. The developer photo manifest records the hashes of the four archived thumbnails.

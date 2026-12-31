@@ -1,4 +1,6 @@
-# Verification record
+# Original verification record
+
+This page records the first build at b0c2cf4. See [December reconstruction results](RECONSTRUCTION.md) for the new captures, tests, distances and Auto and Ultra performance.
 
 ## Environment and scope
 

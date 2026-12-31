@@ -2,9 +2,15 @@
 
 A single-player, browser-based driving game on Yerevan's mapped streets. Start at Republic Square, explore twelve districts, or jump to eight landmark areas including Zvartnots arrivals. No account, location access, API key, or game server is required.
 
-![Republic Square opening view](docs/captures/opening.jpg)
+![Republic Square opening view](docs/reconstruction/places/opening.jpg)
 
-**Visual scope.** The game uses real street and building data, an elevation grid, original procedural models and photographic materials. The architecture and road detailing remain approximate. It does not achieve the requested citywide photographic realism. See [reference comparisons](ARCHITECTURE.md), [geography and preparation](GEO.md), [asset credits](ATTRIBUTION.md) and [verification](VERIFICATION.md).
+**December 2026 reconstruction** · [Results, coverage and limitations](RECONSTRUCTION.md) · [Driver footage](docs/reconstruction/drive.mp4) · [Street inventory](audit/summary.json) · [Historical photographs](audit/references.json)
+
+Select **Ultra** in Settings for the longest draw distance. While driving, press **I** for an unobstructed view from the left seat and **U** to hide the instruments. These options are also in Pause. Tap anywhere outside a control to restore the instruments. Mobile pedals and map attribution stay available. Select **Auto** on slower devices.
+
+After starting the development server, visit `/audit/` to inspect streets and `/audit/camera.html` to compare the running game with historic photos. Both tools and all reference photos are excluded from the production build.
+
+**Visual scope.** The game uses real street and building data, an elevation grid, original procedural models and photographic materials. The architecture and road detailing remain approximate. It does not achieve the requested citywide photographic realism. See [reference comparisons](ARCHITECTURE.md), [geography and preparation](GEO.md), [asset credits](ATTRIBUTION.md) and [original verification record](VERIFICATION.md).
 
 ## Run
 
@@ -22,6 +28,7 @@ Open the URL printed by Vite. Press **Start Driving** or Enter. The bundled terr
 | Accelerate, brake and hold to reverse | W/S or ↑/↓ | Gas / Brake |
 | Steer, drift | A/D or ←/→, Space | Arrows / Drift |
 | Chase, overview, hood | C | Camera |
+| Driver view, hide instruments | I, U | Pause menu |
 | Headlights, horn, sound | L, hold H, M | Lamp, hold horn, speaker |
 | Recover, toggle mini-map | R, V | Reset, tap map or use Settings |
 | Travel, pause or close | B, Escape | Map menu, pause / close |
@@ -59,9 +66,9 @@ Build with the committed lockfile and use the project folder containing package.
 
 - **Vercel** — Import the repository, choose Vite and Node 24, set Install Command to `npm ci`, Build Command to `npm run build` and Output Directory to `dist`. Deploy the production branch. No rewrites or secrets are needed.
 - **Netlify** — Import the repository, set the base directory to the project root, set NODE_VERSION to 24, Build command to `npm ci && npm run build` and Publish directory to `dist`. Deploy. For manual deployment, build locally and upload the contents of dist.
-- **GitHub Pages** — For a repository named yerevan-drive, build with `npm ci && BASE_PATH=/yerevan-drive/ npm run build`. For an owner site or a custom domain use `BASE_PATH=/`. In Settings → Pages choose GitHub Actions. Add a Pages workflow using actions/checkout@v4, actions/setup-node@v4 with Node 24, the build command above, actions/upload-pages-artifact@v3 with path dist and actions/deploy-pages@v4 with environment github-pages. Grant contents read, pages write and id-token write. Run it on pushes to the desired branch. Use the published root with a trailing slash and the optional share query. The repository includes [a workflow template](docs/pages.yml) to copy to .github/workflows/pages.yml.
+- **GitHub Pages** — For a repository named yerevan_drive, build with `npm ci && BASE_PATH=/yerevan_drive/ npm run build`. For an owner site or a custom domain use `BASE_PATH=/`. In Settings → Pages choose GitHub Actions. Add a Pages workflow using actions/checkout@v4, actions/setup-node@v4 with Node 24, the build command above, actions/upload-pages-artifact@v3 with path dist and actions/deploy-pages@v4 with environment github-pages. Grant contents read, pages write and id-token write. Run it on pushes to the desired branch. Use the published root with a trailing slash and the optional share query. The repository includes [a workflow template](docs/pages.yml) to copy to .github/workflows/pages.yml.
 
-These are publishing instructions only. The project is local.
+The repository and a hosted game are separate. Only the static output is needed by a game host.
 
 ## Implementation notes
 

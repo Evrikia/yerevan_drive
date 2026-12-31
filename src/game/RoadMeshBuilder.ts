@@ -35,7 +35,18 @@ function paths(t: Clipper.PolyTree) {
 }
 
 export type SurfaceName =
-  'asphalt' | 'paving' | 'sidewalk' | 'curb' | 'park' | 'water' | 'paint' | 'gravel' | 'drain' | 'arrow'
+  | 'asphalt'
+  | 'paving'
+  | 'sidewalk'
+  | 'curb'
+  | 'park'
+  | 'water'
+  | 'paint'
+  | 'gravel'
+  | 'drain'
+  | 'arrow'
+  | 'walkway'
+  | 'cover'
 export type Detail = {
   point: Point
   a: number
@@ -111,6 +122,7 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
     unpaved: Clipper.Paths = []
   const pavement: Clipper.Paths = []
   for (const road of roads) {
+    if (road.bridge || road.tunnel) continue
     const points = road.points.map(toInt)
     if (/gravel|unpaved|dirt|ground|sand|earth|mud/.test(road.surface || '') || road.kind === 'track') {
       unpaved.push(...outline([points], road.width * 0.5, false))
@@ -160,6 +172,11 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
     }
   }
   for (const area of areas) {
+    if (area.kind === 'walk') {
+      const path = outline([area.rings[0].map(toInt)], area.height / 2, false)
+      fill(combine(paths(cut(path)), edges, true), 'walkway', 0.034)
+      continue
+    }
     const key = area.kind === 'forest' ? 'park' : area.kind
     if (key !== 'park' && key !== 'paving' && key !== 'water') continue
     const lines = area.rings.map((ring) => ring.map(toInt))
@@ -193,6 +210,8 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
   for (const road of roads) {
     const pts = road.points,
       lanes = road.lanes ?? Math.max(1, Math.round(road.width / 3.4))
+    if (road.tunnel || road.bridge) continue
+    if ((road.kind === 'residential' && !road.lanes) || road.kind === 'living_street') continue
     if (road.width < 4.9 || road.kind === 'service' || road.kind === 'track') continue
     let total = 0
     for (let i = 1; i < pts.length; i++) {
@@ -221,7 +240,8 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
           rect('paint', q, a, edge ? 0.122 : 0.155, end - l + 0.012, 0.012)
         }
       }
-      for (let d = 12 - (total % 32); d < len; d += 32) {
+      const interval = road.kind === 'trunk' ? 35 : 29 + (Number(road.id) % 14)
+      for (let d = 12 - (total % interval); d < len; d += interval) {
         if (d < 0) continue
         const mid = along(d)
         if (distance(mid, p) > r || nearJunction(mid)) continue
@@ -230,25 +250,29 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
           if (
             distance(q, { x: -24, y: -6.876 }) < 11 ||
             onStreet(q) ||
+            objects.some((o) => o.kind === 'street_lamp' && sq(o, q) < 425) ||
+            (side < 0 && road.oneway && Math.hypot(q.x, q.y) > 145) ||
             details.some((o) => o.kind === 'light' && sq(o.point, q) < 70)
           )
             continue
           details.push({ kind: 'light', point: q, a: a + (side > 0 ? 0 : Math.PI) })
+          if (side === 1 && (Number(road.id) + i) % 3 === 0)
+            rect('cover', along(d + 1, road.width * 0.23), a, 0.68, 0.68, 0.014)
           if (side === 1) rect('drain', along(d, road.width / 2 - 0.22), a, 0.29, 0.58, 0.014)
         }
       }
       if (len > 41 && road.oneway && lanes > 1 && distance(along(len - 16), p) < r)
         for (let j = 0; j < lanes; j++)
           rect('arrow', along(len - 16, road.width * ((j + 0.5) / lanes - 0.5)), a, 1.05, 3.8, 0.013)
-      if (road.bridge)
-        for (let t = 0; t < len; t += 3)
-          for (const sign of [-1, 1])
-            details.push({ kind: 'bridge', point: along(t, sign * (road.width / 2 + 0.45)), a })
       total += len
     }
   }
   for (const obj of objects) {
-    if (obj.kind === 'tree') continue
+    if (obj.kind === 'tree' || obj.kind === 'entrance' || obj.kind === 'gate') continue
+    if (obj.kind === 'manhole') {
+      rect('cover', obj, 0, 0.7, 0.7, 0.015)
+      continue
+    }
     let best = Infinity,
       width = 0,
       a = 0,
@@ -263,6 +287,23 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
           width = road.width
         }
       }
+    // Ground details never project through a deck or across its tunnel.
+    if (
+      roads.some(
+        (r) =>
+          (r.bridge || r.tunnel) &&
+          r.points.some((b, i) => i && project(obj, r.points[i - 1], b).distance < r.width / 2 + 0.28),
+      )
+    )
+      continue
+    if (obj.kind === 'street_lamp') {
+      if (!onStreet(obj)) details.push({ point: obj, kind: 'light', a })
+      continue
+    }
+    if (obj.kind === 'stop' || obj.kind === 'traffic_signals') {
+      rect('paint', offset(pos, a, -3.4), a, width * 0.45, 0.38, 0.014)
+      if (obj.kind === 'stop') continue
+    }
     if (best > 12 || width < 3) continue
     const right = a + Math.PI / 2
     let q = offset(pos, right, width / 2 + 0.68)

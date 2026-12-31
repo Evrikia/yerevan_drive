@@ -1,6 +1,6 @@
 # Architecture, vegetation and visual references
 
-The game reconstructs streets from community-mapped footprints, terrain samples and original procedural models. **The architecture is approximate.** A mapped outline can locate the wall of a building without telling us where its doors, windows or balconies are. The photos below informed the design. No photograph from Wikimedia Commons is included or used as a game texture.
+The game reconstructs streets from community-mapped footprints, terrain samples and original procedural models. **The architecture is approximate.** A mapped outline can locate the wall of a building without telling us where its doors, windows or balconies are. The photos below informed the design. The game uses no Wikimedia Commons photographs as textures. Four unmodified thumbnails are included separately in the [developer comparison set](audit/references.json).
 
 ## Sources for bundled assets
 
@@ -8,7 +8,7 @@ The game reconstructs streets from community-mapped footprints, terrain samples 
 | --- | --- | --- |
 | Building outlines, parks and tree nodes | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) via Geofabrik. See [GEO.md](GEO.md) for the snapshot and preparation steps. | Triangulated roofs with holes for courtyards. Walls use mapped height, levels and colour where available, with estimates elsewhere. Selected monuments have hand-set proportions. Tree positions combine mapped nodes and deterministic infill within parks and woods. |
 | [Stone Tile Wall](https://polyhaven.com/a/stone_tile_wall) by Charlotte Baglioni | [Poly Haven](https://polyhaven.com/license), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | The original 1024 × 1024 JPEGs were renamed and bundled without pixel changes. The shader varies colour by stone course to approximate local tuff and basalt. The scan is a general masonry material. Its source location has not been established as Yerevan. |
-| Glazing, clock, frieze, Armenian shop lettering and canopy textures | Original project artwork in [FacadeMaterials.ts](src/game/FacadeMaterials.ts) | The browser generates a 1536 × 1536 atlas and a 512 × 512 foliage texture. Shop names are illustrative. The clock shows a fixed time. |
+| Glazing, clock, frieze, neutral shop panels and canopy textures | Original project artwork in [FacadeMaterials.ts](src/game/FacadeMaterials.ts) | The browser generates a 1536 × 1536 atlas and a 512 × 512 foliage texture. Unconfirmed shop names have been removed. The clock shows a fixed time. |
 | Architectural and tree meshes | Original project geometry in [Architecture.ts](src/game/Architecture.ts), [FacadeGeometry.ts](src/game/FacadeGeometry.ts) and [Monuments.ts](src/game/Monuments.ts) | Generated at runtime. Decorative relief, tree species, crown shape, balcony rails, lighting patterns and window spacing are inferred. |
 
 The stone maps are available directly from the [Poly Haven asset manifest](https://api.polyhaven.com/files/stone_tile_wall). Each bundled file matched the checksum listed for its 1k JPEG.
@@ -19,7 +19,7 @@ The stone maps are available directly from the [Poly Haven asset manifest](https
 | `nor_gl.jpg` | [stone_tile_wall_nor_gl_1k.jpg](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_tile_wall/stone_tile_wall_nor_gl_1k.jpg) | OpenGL tangent-space normal |
 | `Rough.jpg` | [stone_tile_wall_rough_1k.jpg](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_tile_wall/stone_tile_wall_rough_1k.jpg) | Linear roughness |
 
-The five architecture textures occupy about 29.3 MiB **by calculation** if held in RGBA8 with complete mip chains. This figure excludes driver overhead, shadow maps, the rest of the scene and CPU copies. It is not a measured peak. Materials share these textures across the active neighbourhood. Low uses simpler diffuse lighting, while Medium and High add physically based stone and glazing. Buildings are batched in 132 m cells. Mesh detail and tree density change with distance and quality. Transitions can be visible.
+The five architecture textures occupy about 29.3 MiB **by calculation** if held in RGBA8 with complete mip chains. This figure excludes driver overhead, shadow maps, the rest of the scene and CPU copies. It is not a measured peak. Materials share these textures across the active neighbourhood. Low uses simpler diffuse lighting, while Medium, High and Ultra add physically based stone and glazing. Buildings are batched in 132 m cells. Mesh detail and tree density change with distance and quality. Transitions can be visible.
 
 ## Visual reference register
 

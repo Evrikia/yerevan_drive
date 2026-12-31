@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 const mode = process.argv[2] || 'smoke'
@@ -95,12 +95,134 @@ try {
     quality,
     await page.evaluate(() => window.drive.layer.stats()),
   )
-  if (mode === 'captures' || mode === 'all')
+  if (mode === 'places' || mode === 'captures' || mode === 'all')
     await page.screenshot({ path: folder + '/opening.jpg', quality: 95 })
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => window.drive.playing())
   await page.waitForTimeout(1500)
-  if (mode === 'replay') {
+  if (mode === 'speed') {
+    await page.evaluate(() => window.drive.travel({ x: -211.42, y: 587.36 }, Math.atan2(400.49, 437.68)))
+    await wait()
+    await action('driver')
+    await action('pause')
+    const records = []
+    for (const m of [5, 55, 106, 191, 264, 338, 412, 489, 570]) {
+      const row = await page.evaluate(async (target) => {
+        const d = window.drive,
+          car = d.game.current
+        const keys = { gas: true, brake: false, left: false, right: false, drift: false, horn: false }
+        let offRoad = 0
+        for (let n = 0; n < 600 && car.distance < target; n++) {
+          d.game.advance(0.05, keys, 'Sports Coupe')
+          if (d.world.surface(car) !== 'asphalt') offRoad++
+        }
+        await d.world.load(car)
+        return {
+          metres: car.distance,
+          kmh: car.speed * 3.6,
+          x: car.x,
+          y: car.y,
+          offRoad,
+          status: d.game.status,
+        }
+      }, m)
+      records.push(row)
+      console.log(row)
+      assert.ok(row.metres >= m && !row.status && row.offRoad === 0)
+      await page.waitForFunction(() => {
+        const { layer, game, camera } = window.drive,
+          s = layer.streets
+        return (
+          !camera.reset &&
+          !s.busy &&
+          !s.current &&
+          Math.hypot(s.center.x - game.current.x, s.center.y - game.current.y) <= 75
+        )
+      })
+      await snapshot('avenue-' + m)
+    }
+    assert.ok(records.at(-1).kmh > 100)
+    writeFileSync(folder + '/speed.json', JSON.stringify(records, null, 2))
+  } else if (mode === 'driver') {
+    await page.keyboard.press('i')
+    await page.keyboard.press('u')
+    await page.waitForFunction(() => window.drive.layer.frame.hood && window.drive.camera.driver)
+    assert.equal(await page.locator('#gauge').isVisible(), false)
+    await page.waitForFunction(
+      () => !window.drive.layer.car.nose.visible && !window.drive.layer.car.shadow.visible,
+    )
+    await snapshot('square-driver')
+    for (const v of JSON.parse(readFileSync('audit/views.json', 'utf8'))) {
+      if (process.env.ONLY && !process.env.ONLY.split(',').includes(v.id)) continue
+      if (!['mashtots', 'residential', 'artashisyan', 'bridge'].includes(v.id)) continue
+      await page.evaluate(async (v) => {
+        const { toPoint, radians } = await import('/src/map/Coordinates.ts')
+        await window.drive.travel(toPoint(v), v.heading * radians)
+      }, v)
+      await wait()
+      await settle()
+      await snapshot(v.id + '-driver')
+    }
+    await page.keyboard.press('c')
+    await page.waitForFunction(() => !window.drive.layer.frame.hood && !window.drive.camera.driver)
+    await page.mouse.click(width / 2, height / 2)
+    assert.equal(await page.locator('#gauge').isVisible(), true)
+    console.log('PASS driver view and instruments')
+  } else if (mode === 'survey') {
+    const views = JSON.parse(readFileSync('audit/views.json', 'utf8'))
+    const metadata = []
+    for (const view of views) {
+      if (process.env.ONLY && !process.env.ONLY.split(',').includes(view.id)) continue
+      await page.setViewportSize({ width: view.width, height: view.height })
+      const result = await page.evaluate(async (v) => (await import('/audit/observe.js')).observe(v), view)
+      writeFileSync(folder + '/' + view.id + '.jpg', Buffer.from(result.frame.split(',')[1], 'base64'))
+      metadata.push(result.metadata)
+      console.log('observed', view.id, result.metadata.altitude)
+    }
+    writeFileSync(folder + '/cameras.json', JSON.stringify(metadata, null, 2))
+  } else if (mode === 'places') {
+    const sites = JSON.parse(readFileSync('audit/checkpoints.json', 'utf8'))
+    for (const [name, x, y, heading] of sites) {
+      if (process.env.ONLY && !process.env.ONLY.split(',').includes(name)) continue
+      if (typeof y === 'number')
+        await page.evaluate(([x, y, h]) => window.drive.travel({ x, y }, h), [x, y, heading])
+      else await action('travel:' + x)
+      await wait()
+      await settle()
+      await snapshot(name)
+    }
+  } else if (mode === 'film') {
+    await action('pause')
+    const frames = Number(process.env.FRAMES ?? 128)
+    await page.exposeFunction('storeFrame', (n, data) => {
+      writeFileSync(
+        folder + '/' + String(n).padStart(4, '0') + '.jpg',
+        Buffer.from(data.split(',')[1], 'base64'),
+      )
+      if (n % 10 === 0) console.log('Recorded frame', n)
+    })
+    const result = await page.evaluate(async (count) => {
+      const { routeDriver } = await import('/tests/unit/route-driver.ts')
+      const d = window.drive,
+        step = routeDriver(d.game)
+      // Brake and steering inputs come from the same continuous road test.
+      // Capture every 12th integration step with no cuts or postprocessing.
+      let report
+      d.camera.reset = true
+      for (let n = 0; n < count; n++) {
+        report = await step(Infinity, 2)
+        const frame = await new Promise((resolve) => {
+          requestAnimationFrame(() => {
+            d.map.once('render', () => resolve(d.map.getCanvas().toDataURL('image/jpeg', 0.94)))
+            d.map.triggerRepaint()
+          })
+        })
+        await window.storeFrame(n, frame)
+      }
+      return report
+    }, frames)
+    console.log('Recording complete', result)
+  } else if (mode === 'replay') {
     // Pause real-time integration. Advance the actual game in small input
     // steps between sampled frames, so software WebGL can replay a long drive.
     await action('pause')
@@ -265,7 +387,7 @@ try {
     await wait()
     assert.equal(await page.evaluate(() => window.drive.game.current.speed), 0)
     await action('settings')
-    for (const quality of ['Medium', 'High', 'Auto', 'Low']) {
+    for (const quality of ['Medium', 'High', 'Ultra', 'Auto', 'Low']) {
       await page.locator('[data-act="quality:' + quality + '"]').click()
       assert.equal(await page.evaluate(() => window.drive.prefs.quality), quality)
     }

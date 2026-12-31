@@ -2,7 +2,7 @@ import type { Map } from 'maplibre-gl'
 import { type Point, angleDelta, lngLat, metersPerWorld, offset, radians, toGeo } from '../map/Coordinates'
 import type { WorldIndex } from '../map/WorldIndex'
 import type { CarState } from './CarPhysics'
-import { slope } from './Terrain'
+import { grade as roadGrade } from './RoadProfile'
 export const cameras = ['Chase', 'Overview', 'Hood'] as const
 function inside(p: Point, ring: Point[]) {
   let yes = false
@@ -16,6 +16,7 @@ function inside(p: Point, ring: Point[]) {
 export class CameraController {
   hoodHeight = 1.38
   mode = 0
+  driver = false
   reset = true
   bearing = 0
   private back = 0
@@ -31,7 +32,8 @@ export class CameraController {
     private world: WorldIndex,
   ) {}
   cycle() {
-    this.mode = (this.mode + 1) % 3
+    this.mode = this.driver ? 0 : (this.mode + 1) % 3
+    this.driver = false
     this.reset = true
     return cameras[this.mode]
   }
@@ -42,8 +44,9 @@ export class CameraController {
     if (!h || !w) return
     const aspect = w / h,
       portrait = aspect < 1,
-      high = this.mode === 1,
-      hood = this.mode === 2
+      driver = !intro && this.driver,
+      high = !driver && this.mode === 1,
+      hood = driver || this.mode === 2
     const speed = Math.min(1, Math.abs(p.speed) / 42)
     this.elapsed += dt
     const orbit = intro ? (-43 + Math.sin(this.elapsed * 0.2) * 2.2) * radians : 0
@@ -54,14 +57,24 @@ export class CameraController {
       : high
         ? 24
         : hood
-          ? -0.64
+          ? driver
+            ? 0.15
+            : -0.64
           : 7.4 + speed * 2.3 + Math.max(0, 1 - aspect) * 3
-    let height = intro ? (portrait ? 2.15 : 2.14) : high ? 37 : hood ? this.hoodHeight : 3.75 + speed * 0.6
+    let height = intro
+      ? portrait
+        ? 2.15
+        : 2.14
+      : high
+        ? 37
+        : hood
+          ? this.hoodHeight - (driver ? 0.16 : 0)
+          : 3.75 + speed * 0.6
     const follow = this.reset || hood ? 1 : 1 - Math.exp(-dt * (intro ? 4 : 11))
     this.bearing += angleDelta(this.bearing, p.heading + orbit) * follow
     if (Math.abs(angleDelta(this.bearing, p.heading + orbit)) < 1e-5) this.bearing = p.heading + orbit
-    const grade = slope(p, this.bearing)
-    let pitch = (intro ? 85 : high ? 37 : hood ? 82 : 74) + grade / radians
+    const grade = roadGrade(this.world, p, this.bearing)
+    let pitch = (intro ? 85 : high ? 37 : hood ? (driver ? 85 : 82) : 74) + grade / radians
     if (!intro && !hood) {
       const behind = offset(p, this.bearing, -back)
       const blockers = this.world
@@ -87,14 +100,18 @@ export class CameraController {
     this.back = lerp(this.back, back)
     this.high = lerp(this.high, height)
     this.pitch = lerp(this.pitch, Math.min(85, pitch))
-    this.fov = lerp(this.fov, intro ? (portrait ? 57 : 45) : hood ? 65 : high ? 56 : portrait ? 66 : 54)
+    this.fov = lerp(
+      this.fov,
+      intro ? (portrait ? 57 : 45) : hood ? (driver ? 57 : 65) : high ? 56 : portrait ? 66 : 54,
+    )
     this.left = lerp(this.left, intro && !portrait ? 0.33 : 0)
     this.top = lerp(this.top, intro ? (portrait ? 0.47 : 0.13) : high ? 0.15 : 0.09)
     const a = (90 - this.pitch) * radians
     // Keep the camera above the map plane on steep ascents, including
     // portrait previews where the camera is farther behind the vehicle.
     const dist = Math.max(0.55, this.high - Math.tan(grade) * this.back) / Math.sin(a)
-    const center = offset(p, this.bearing, dist * Math.cos(a) - this.back)
+    const pivot = driver ? offset(p, this.bearing - Math.PI / 2, 0.35) : p
+    const center = offset(pivot, this.bearing, dist * Math.cos(a) - this.back)
     const zoom = Math.log2((metersPerWorld * h) / (1024 * dist * Math.tan(this.fov * radians * 0.5)))
     const key = [
       center.x,

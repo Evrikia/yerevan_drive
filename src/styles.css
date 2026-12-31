@@ -801,3 +801,20 @@ body[data-mode='drive'] #retryMap {
 body[data-mode='intro'] #retryMap {
   display: none;
 }
+
+dialog fieldset button {
+  min-height: 44px;
+  min-width: 0;
+}
+@media (max-width: 450px) {
+  dialog fieldset:nth-of-type(3) div {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* A tap outside the pedals restores the instruments. Leave touch controls
+   and the map credit usable while the instruments are hidden. */
+body.hide-instruments[data-mode='drive'] :is(#streetbar, #minimap, #gauge, #toolbar, #status) {
+  display: none;
+}

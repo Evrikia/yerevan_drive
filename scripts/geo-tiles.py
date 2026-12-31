@@ -49,7 +49,7 @@ def prep_road(tags,pts):
     if kind not in ROAD_WIDTH or len(pts)<2 or tags.get('area')=='yes': return
     access=next((tags[k] for k in ('motorcar','motor_vehicle','vehicle','access') if k in tags),'yes')
     if access in ['no','private','agricultural','forestry','military','permit','emergency']: return
-    if tags.get('service') in ('emergency_access','drive-through') or tags.get('location')=='underground': return
+    if tags.get('service')=='emergency_access' or tags.get('location')=='underground': return
     oneway=tags.get('oneway','yes' if tags.get('junction')=='roundabout' or kind=='motorway' else 'no')
     if oneway=='-1': pts.reverse()
     one=oneway in ['-1','yes','1','true']
@@ -88,7 +88,7 @@ def prep_area(tags,pts):
     elif tags.get('natural')=='wood' or tags.get('landuse')=='forest': kind='forest'
     elif tags.get('landuse') in ('recreation_ground','village_green','grass','meadow','orchard') or tags.get('natural') in ('grassland','scrub') or tags.get('leisure') in ('park','pitch','garden','playground'): kind='park'
     elif tags.get('highway')=='pedestrian' or tags.get('area:highway')=='pedestrian' or tags.get('amenity')=='parking': kind='paving'
-    if kind: return [kind,round(height,1),round(base,1),tags.get('name:en') or tags.get('name',''),compact(pts),color,use]
+    if kind: return [kind,round(height,1),round(base,1),tags.get('name:en') or tags.get('name',''),compact(pts),color,use,tags.get('building:material',''),tags.get('roof:shape',''),int(number(tags.get('building:levels'),1,65))]
 
 def features():
     with open(sys.argv[1]) as f:
@@ -128,12 +128,24 @@ def main():
         if not c: continue
         if k=='node':
             kind=t.get('highway') or t.get('natural')
-            if kind in ('crossing','bus_stop','traffic_signals','tree') and covered(box:=[*c,*c]):
+            if t.get('entrance') in ('yes','main','staircase','shop','home'): kind='entrance'
+            if t.get('manhole'): kind='manhole'
+            if t.get('barrier') in ('gate','lift_gate'): kind='gate'
+            if kind in ('crossing','bus_stop','traffic_signals','tree','street_lamp','entrance','manhole','gate','stop') and covered(box:=[*c,*c]):
                 add(box,2,id,[kind,*flatten([c])])
             continue
         if not covered(box:=envelope(c[0] if k=='area' else c)): continue
         if k=='line':
             if road:=prep_road(t,c): add(box,0,id,road)
+            if len(c)>1:
+                kind=t.get('barrier')
+                h={'wall':1.95,'retaining_wall':2.65,'fence':1.62,'hedge':1.32,'guard_rail':.73,'jersey_barrier':.86,'kerb':.14}.get(kind)
+                if h:
+                    add(box,1,'b'+str(id),['barrier',number(t.get('height'),.05,12) or h,0,'',[flatten(c)],'',kind])
+                if t.get('power') in ('line','minor_line'):
+                    add(box,1,'e'+str(id),['wire',9 if t['power']=='minor_line' else 18,0,'',[flatten(c)],'',''])
+                if t.get('highway') in ('pedestrian','path','footway','steps','cycleway') and t.get('area')!='yes' and not t.get('tunnel'):
+                    add(box,1,'p'+str(id),['walk',number(t.get('width'),.5,15) or (4.5 if t.get('highway')=='pedestrian' else 1.65),0,'',[flatten(c)],'',t['highway']])
             if t.get('aeroway') in ('runway','taxiway') and c[0]!=c[-1]:
                 path=LineString(c).buffer((number(t.get('width'),3,100) or (45 if t['aeroway']=='runway' else 20))*.5,cap_style=2)
                 if not path.is_empty and path.geom_type=='Polygon':

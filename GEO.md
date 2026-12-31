@@ -4,7 +4,7 @@
 
 The bundled neighborhood files in `public/data/*_*.bin`, the district rings in `src/data/districts.json` and the centerline fixture in `tests/unit/airport-route.json` are a derivative database of **© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)**. They are distributed under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). These files and their source transformations are included in the repository. Retain the attribution and the license notice when redistributing. The elevation grids have a separate source. See [ATTRIBUTION.md](ATTRIBUTION.md) for those and the live map.
 
-The source was the [Geofabrik Armenia extract](https://download.geofabrik.de/asia/armenia.html). Its PBF header reports replication timestamp `2026-12-28T21:21:02Z`. The supplied files use 810 gzip-compressed tiles totaling 8,342,185 bytes, including overlapping features. Deduplicated by feature ID there are 28,974 road ways (295 marked as bridges and 357 as tunnels), 116,938 building footprints and 18,996 tree, crossing, bus-stop and traffic-signal nodes. These are counts of OSM features. A divided road can have several ways, and a complex may include several structures.
+The source was the [Geofabrik Armenia extract](https://download.geofabrik.de/asia/armenia.html). Its PBF header reports replication timestamp `2026-12-28T21:21:02Z`. The supplied files use 810 gzip-compressed tiles totaling 9,939,864 bytes, including overlapping features. Deduplicated by feature ID there are 29,068 road ways (295 marked as bridges and 366 as tunnels), 116,938 building footprints and 27,998 street object nodes including gates, entrances, lamps and trees. These are counts of OSM features. A divided road can have several ways, and a complex may include several structures.
 
 Administrative boundaries come from OSM `admin_level=5` relations. English display names follow the [Yerevan Municipality district list](https://www.yerevan.am/en/administrative-districts/). These community-mapped polygons may differ from official cadastral data. Point-in-polygon tests handle disjoint outer rings and holes. Malatia-Sebastia includes a separate airport polygon. Outside the districts the HUD uses “Outskirts”.
 
@@ -23,9 +23,11 @@ The origin is 40.1776° N, 44.5126° E. The horizontal frame is Web Mercator sca
 
 The bounds enclose every outer district ring and Zvartnots aerodrome way 26390363, rounded outward to integer metres and padded by 250 m. The SW and NE corners are `(-13050, -12680)` and `(9536, 7398)`, approximately 40.063598° N, 44.359167° E to 40.244025° N, 44.624718° E. This rectangle includes some neighboring towns. Additional source coverage extends at least 450 m past the limit for camera context.
 
-The local index serves driving geometry independently of zoom, visual quality and the live OpenFreeMap tiles. Files are named `i_j.bin` for 800 m squares centered on `(800i, 800j)`. Serve them as ordinary binary files with the inner gzip stream intact. Browser `DecompressionStream` decodes UTF-8 JSON with three tables, whose row layouts are declared in [WorldIndex.ts](src/map/WorldIndex.ts). The tile at the initial focus is 59,703 bytes. A load requests the 400 m neighborhood on each side, usually one to four tiles, with extra coverage for the airport arrivals entrance. Late or failed downloads do not replace the current neighborhood. Nine decoded tiles are retained in least-recently-loaded order.
+The local index serves driving geometry independently of zoom, visual quality and the live OpenFreeMap tiles. Files are named `i_j.bin` for 800 m squares centered on `(800i, 800j)`. Serve them as ordinary binary files with the inner gzip stream intact. Browser `DecompressionStream` decodes UTF-8 JSON with three tables, whose row layouts are declared in [WorldIndex.ts](src/map/WorldIndex.ts). The tile at the initial focus is 87,353 bytes. A load requests the 400 m neighborhood on each side, usually one to four tiles, with extra coverage for the airport arrivals entrance. Late or failed downloads do not replace the current neighborhood. Nine decoded tiles are retained in least-recently-loaded order.
 
 Each tile contains complete road polylines and polygons whose bounding boxes touch it, with holes grouped under each multipolygon exterior. Only the 50 m spatial lookup cells are clipped at the tile boundary. Query results deduplicate by OSM way or area ID. Roads use numeric way IDs as strings. Polygon IDs use `w` or `r` for way or relation, plus a suffix for additional exterior rings. Runway centerline buffers use an `l` prefix.
+
+The newer tables append optional material, roof shape and floor count to building records and include open polylines for paths, barriers and overhead power. The centre of the loading window leads the vehicle by up to 82 m. The audit clips to the playing bounds, so counts for the complete tiles include extra scenery. See [reconstruction results](RECONSTRUCTION.md) for the scope and coverage files.
 
 ## What is inferred
 
@@ -38,7 +40,7 @@ Each tile contains complete road polylines and polygons whose bounding boxes tou
 
 Add the geographic point to [landmarks.ts](src/data/landmarks.ts). Optionally add an entrance at the same index using a nearby local point and a public road way ID. Use `reverse: true` to face the opposite way on a two-way street. Keep the pin at the attraction and use the entrance for a better approach. The resolver projects the hint onto actual segments, prefers the selected way, checks the oriented SUV envelope, and can choose another clear road if the preferred position is obstructed. A valid shared pose is preserved, including clear off-road positions. The airport pin is on the airfield, around 610 m from the public arrivals entrance. The station and stadium pins also lie away from their access roads.
 
-The road-graph script finds a directed path from Republic Square to a representative arterial node in each district and to airport arrivals. It penalizes service roads, skips tracks and widths below 3.5 m, and respects way direction. It reached 115,608 other graph vertices. The saved airport route has 332 samples over 12,065.6 m. The geography tests load the actual shipped tiles, test each district checkpoint and all eight spawns, and sample the full path at intervals no larger than one metre with the oriented SUV footprint. This checks connectivity and clearance. It does not exercise steering through each bend or establish that every road is passable.
+The road-graph script finds a directed path from Republic Square to a representative arterial node in each district and to airport arrivals. It penalizes service roads, skips tracks and widths below 3.5 m, and respects way direction. It reached 115,744 graph vertices. The saved airport route has 332 samples over 12,065.6 m. The geography tests load the actual shipped tiles, test each district checkpoint and all eight spawns, and sample the full path at intervals no larger than one metre with the oriented SUV footprint. This checks connectivity and clearance. It does not exercise steering through each bend or establish that every road is passable.
 
 ## Rebuilding from OSM
 
@@ -53,6 +55,8 @@ echo "9f6e0d9b9f94dacb9e830fd99381144f107d92621f99999730b702ce391e02a5  ../armen
 python scripts/geo-extract.py ../armenia.osm.pbf > ../yerevan.jsonl
 python scripts/geo-tiles.py ../yerevan.jsonl
 python scripts/geo-route.py tests/unit/airport-route.json
+python scripts/inventory.py ../yerevan.jsonl
+python scripts/diagnostics.py
 npm test
 ```
 

@@ -27,15 +27,27 @@ export type Area = {
   name: string
   color?: string
   use?: string
+  fabric?: string
+  roof?: string
+  floors?: number
 }
 
 export type StreetObject = Point & {
-  kind: 'crossing' | 'bus_stop' | 'traffic_signals' | 'tree'
+  kind:
+    | 'crossing'
+    | 'bus_stop'
+    | 'traffic_signals'
+    | 'tree'
+    | 'street_lamp'
+    | 'gate'
+    | 'entrance'
+    | 'manhole'
+    | 'stop'
   id: string
 }
 
 type RoadRow = [string, string, number, string, number, number, number, string, number[], string, string]
-type AreaRow = [string, string, number, number, string, number[][], string, string]
+type AreaRow = [string, string, number, number, string, number[][], string, string, string?, string?, number?]
 type ObjectRow = [string, StreetObject['kind'], number, number]
 type TileRows = [RoadRow[], AreaRow[], ObjectRow[]]
 type Box = { west: number; south: number; east: number; north: number }
@@ -173,9 +185,12 @@ function index(rows: TileRows, tx: number, ty: number) {
       envelope(path, width / 2),
     )
   }
-  for (const [id, kind, height, minHeight, name, coords, color, use] of rows[1]) {
+  for (const [id, kind, height, minHeight, name, coords, color, use, fabric, roof, floors] of rows[1]) {
     const rings = coords.map(points)
-    areas.add({ id, kind, height, minHeight, name, rings, color: color || undefined, use }, envelope(rings[0]))
+    areas.add(
+      { id, kind, height, minHeight, name, rings, color: color || undefined, use, fabric, roof, floors },
+      envelope(rings[0]),
+    )
   }
   for (const [id, kind, x, y] of rows[2]) {
     const p = { x: x / 100, y: y / 100 }

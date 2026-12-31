@@ -1,0 +1,121 @@
+[
+  {
+    "file": "arch/Diffuse.jpg",
+    "source": "https://polyhaven.com/a/stone_tile_wall",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_tile_wall/stone_tile_wall_diff_1k.jpg",
+    "sha256": "3e93afc3a1fe84acba1184d816474166c26e04a3e0cc7d7b6e1097be48b1b90c"
+  },
+  {
+    "file": "arch/Rough.jpg",
+    "source": "https://polyhaven.com/a/stone_tile_wall",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_tile_wall/stone_tile_wall_rough_1k.jpg",
+    "sha256": "416cb51752adbe662034197b6853a4d72c8d5d78e769f038dd32dc763bc87b0e"
+  },
+  {
+    "file": "arch/nor_gl.jpg",
+    "source": "https://polyhaven.com/a/stone_tile_wall",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stone_tile_wall/stone_tile_wall_nor_gl_1k.jpg",
+    "sha256": "a8c93f867e4b8428d7543c4c1146667619311983c60dd9fe524e53c1a365bc49"
+  },
+  {
+    "file": "asphalt_02_arm_1k.jpg",
+    "source": "https://polyhaven.com/a/asphalt_02",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_arm_1k.jpg",
+    "sha256": "56bd8e591a3db579846fcb5185f60b0651e0bd4ea85c3529c339e6746243c9cf"
+  },
+  {
+    "file": "asphalt_02_diff_1k.jpg",
+    "source": "https://polyhaven.com/a/asphalt_02",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg",
+    "sha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed"
+  },
+  {
+    "file": "asphalt_02_nor_gl_1k.jpg",
+    "source": "https://polyhaven.com/a/asphalt_02",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg",
+    "sha256": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3"
+  },
+  {
+    "file": "asphalt_04_arm_1k.jpg",
+    "source": "https://polyhaven.com/a/asphalt_04",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_arm_1k.jpg",
+    "sha256": "35f582fb66d223d242d294616aec5749affdc6ca0a97067311cd6f247f7ef081"
+  },
+  {
+    "file": "asphalt_04_diff_1k.jpg",
+    "source": "https://polyhaven.com/a/asphalt_04",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_diff_1k.jpg",
+    "sha256": "837a78bb1e94864c221f847c85480484e953a9ee958772481dd2c501e18def2e"
+  },
+  {
+    "file": "asphalt_04_nor_gl_1k.jpg",
+    "source": "https://polyhaven.com/a/asphalt_04",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_nor_gl_1k.jpg",
+    "sha256": "18b91c2a6d83a8fbaa8d7fe84e80a66bd6451e4ec2774a09bf4429498c8f3912"
+  },
+  {
+    "file": "belfast_sunset_puresky_2k.hdr",
+    "source": "https://polyhaven.com/a/belfast_sunset_puresky",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/belfast_sunset_puresky_2k.hdr",
+    "sha256": "273003109ca1cfb798ce6b96e09ac8440f763d0ef0c376bbe77492613540b4a3"
+  },
+  {
+    "file": "cobblestone_floor_01_diff_1k.jpg",
+    "source": "https://polyhaven.com/a/cobblestone_floor_01",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_01/cobblestone_floor_01_diff_1k.jpg",
+    "sha256": "7630d6a59501cab4d2295b2be47bad892b8dae49895b4bee6bc26fd45c423e05"
+  },
+  {
+    "file": "concrete_pavement_arm_1k.jpg",
+    "source": "https://polyhaven.com/a/concrete_pavement",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_arm_1k.jpg",
+    "sha256": "2895506708adad25d64c3d7c3d0f922a6df0468af4a9afe3d5d3a0fb35bb3afd"
+  },
+  {
+    "file": "concrete_pavement_diff_1k.jpg",
+    "source": "https://polyhaven.com/a/concrete_pavement",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_diff_1k.jpg",
+    "sha256": "70d3ff969a7421c7ae057b5d16386d11f5e59c6740db643352e1039413f419c4"
+  },
+  {
+    "file": "concrete_pavement_nor_gl_1k.jpg",
+    "source": "https://polyhaven.com/a/concrete_pavement",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_nor_gl_1k.jpg",
+    "sha256": "a5009e409ff0f7b2d19e1316fe5e2b2b4f28e4a6b79990a664be69d4e8a0e690"
+  },
+  {
+    "file": "gravel_floor_diff_1k.jpg",
+    "source": "https://polyhaven.com/a/gravel_floor",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gravel_floor/gravel_floor_diff_1k.jpg",
+    "sha256": "4e6ff82988506676cfd8a79ac3e2964af239764c0064d4566040167704c4838d"
+  },
+  {
+    "file": "rocky_terrain_02_diff_1k.jpg",
+    "source": "https://polyhaven.com/a/rocky_terrain_02",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_terrain_02/rocky_terrain_02_diff_1k.jpg",
+    "sha256": "d570c10b1d5302f4fde9e0e94f4cbab0d5e112fc3fe2b3b91c38a98bd3ddaf4b"
+  },
+  {
+    "file": "venice_sunset_1k.hdr",
+    "source": "https://polyhaven.com/a/venice_sunset",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr",
+    "sha256": "92fe2b29b1957828fb8925a57633540bbba5bf380d9285ed553443e834249352"
+  }
+]

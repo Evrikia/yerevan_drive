@@ -134,7 +134,7 @@ export class HUD {
         button('pause', 'pause', 'Pause (Esc)')
       : sound + settings + full
     el('clock').textContent = p.time
-    el('clockIcon').innerHTML = icon((['rise', 'sun', 'sun', 'moon'] as Icon[])[times.indexOf(p.time)])
+    el('clockIcon').innerHTML = icon((['rise', 'sun', 'sun', 'sun', 'moon'] as Icon[])[times.indexOf(p.time)])
     el('minimap').hidden = !p.radar
     el('lamp').classList.toggle('on', lights)
     if (panel.open && this.page === 'settings') {
@@ -234,6 +234,8 @@ export class HUD {
           ? 'Show instruments'
           : 'Hide instruments · tap to restore') +
         '</button></div>' +
+        '<div class="options"><button data-act="pilot">Mashtots · 293 m pilot</button><button data-act="wet">Wet / dry road · N</button></div>' +
+        '<div class="options"><button data-act="cockpit">Cockpit · K</button><button data-act="performance">Frame rate · F</button></div>' +
         '<p class="desktop guide">WASD or arrows to drive · Space to drift · H for horn · C for camera · I for driver view · U for instruments · L for lights · R to recover · V for mini-map · M for sound · B for landmarks</p>',
       'pause',
     )
@@ -260,7 +262,16 @@ export class HUD {
         )
       })
       .join('')
-    this.show('Landmarks', '<p>Choose a destination to fast travel.</p>' + html, 'places')
+    this.show(
+      'Landmarks',
+      '<p>Choose a destination to fast travel.</p><button class="place" data-act="pilot">' +
+        icon('pin') +
+        '<span>Mashtots Avenue<small>293 m pilot · Pushkin Street</small></span>' +
+        icon('right') +
+        '</button>' +
+        html,
+      'places',
+    )
   }
   copy(url: string) {
     this.show(

@@ -25,4 +25,4 @@ export function solarDirection({ lat, lng }: Geo, hour: number, date = new Date(
     s(phi) * c(dec) * c(h) - c(phi) * s(dec),
   ] as const
 }
-export const solarTimes = { Morning: 10.25, 'Golden Hour': 16.45, Dusk: 17.8, Night: 21 }
+export const solarTimes = { Daylight: 13.31, Morning: 10.25, 'Golden Hour': 16.45, Dusk: 17.8, Night: 21 }

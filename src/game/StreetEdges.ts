@@ -1,3 +1,4 @@
+import { atStation, onPilot } from './Mashtots'
 import { type Point, distance, offset } from '../map/Coordinates'
 import { project, type WorldIndex } from '../map/WorldIndex'
 import { Massing, Face } from './FacadeGeometry'
@@ -100,6 +101,7 @@ export function streetEdges(m: Massing, world: WorldIndex, p: Point, q: number) 
       const u = Math.atan2(b.x - a.x, b.y - a.y)
       for (let d = 13; d < distance(a, b); d += 45) {
         const center = offset(offset(a, u, d), u - Math.PI / 2, 5.6)
+        if (onPilot(center)) continue
         line(
           m,
           offset(center, u - Math.PI / 2, 17),
@@ -109,6 +111,31 @@ export function streetEdges(m: Massing, world: WorldIndex, p: Point, q: number) 
           0x312c28,
           0.54,
         )
+      }
+    }
+  }
+  // The 2015 and 2018 frames show a suspended network. Anchor spacings
+  // and sag are estimated. Leave the carriageways clear of vertical supports.
+  if (onPilot(p, radius)) {
+    const spans = [7, 47, 85, 117, 134.5, 153, 193, 233, 273]
+    for (const [i, s] of spans.entries()) {
+      if (distance(p, atStation(s, -5)) > radius + 45) continue
+      const left = atStation(s, -19.95),
+        right = atStation(s, 7.3)
+      line(m, left, right, 7.39, 0.031, 0x393839, 0.48)
+      for (const q of [left, right]) {
+        const f = new Face(m, q, atStation(s, -5))
+        const z = elevation(q.x, q.y)
+        f.column(0, z - 0.1, 0.133, 7.87, 0, 0x676763, 0.073, 0, 7)
+        f.column(0, z, 0.179, 0.91, 0, 0x514f4e, 0.147, 0, 7)
+        f.column(0, z + 7.31, 0.125, 0.18, 0, 0x343536)
+      }
+      if (!i) continue
+      for (const t of [-11.65, -10.9, -0.12, 0.63]) {
+        const a = atStation(spans[i - 1], t),
+          b = atStation(s, t)
+        line(m, a, b, 6.68, 0.025, 0x25262a, 0.23)
+        new Face(m, b, a).column(0, elevation(b.x, b.y) + 6.65, 0.037, 0.41, 0, 0x292929, 0.036, 0, 4)
       }
     }
   }

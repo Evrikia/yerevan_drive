@@ -4,9 +4,21 @@ import { toGeo } from '../map/Coordinates'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { distance, type Point } from '../map/Coordinates'
 import { horizonProfile, elevation } from './Terrain'
-export const times = ['Morning', 'Golden Hour', 'Dusk', 'Night'] as const
+export const times = ['Morning', 'Daylight', 'Golden Hour', 'Dusk', 'Night'] as const
 export type Time = (typeof times)[number]
+const pilotDate = new Date('2015-09-11T00:00:00Z')
 const lighting = {
+  Daylight: {
+    night: 0,
+    fog: 0xb5cedf,
+    sun: 0xffeed6,
+    ambient: 0xe4eeff,
+    ground: 0xd3bca9,
+    direct: 3.36,
+    sky: 1.53,
+    saturation: 0,
+    env: 0.56,
+  },
   Morning: {
     night: 0,
     fog: 0xd4dbdf,
@@ -72,25 +84,25 @@ export class Atmosphere {
     range: { value: this.profile },
     haze: { value: this.fog.color },
     night: { value: 0 },
+    blue: { value: 0 },
     warm: { value: 0 },
-    ray: { value: new T.Matrix4() },
   }
   private material = new T.ShaderMaterial({
     uniforms: this.uniforms,
     depthWrite: false,
     side: T.DoubleSide,
     vertexShader: `
-    uniform mat4 ray;
+
     varying vec3 v;
     void main(){
-      v=transpose(mat3(viewMatrix))*(ray*vec4(position.xy,1.,1.)).xyz;
+      v=transpose(mat3(viewMatrix))*(inverse(projectionMatrix)*vec4(position.xy,1.,1.)).xyz;
       gl_Position=vec4(position.xy,1.,1.);
     }
   `,
     fragmentShader: `
     varying vec3 v;
     uniform sampler2D sky, range;
-    uniform float night,warm;
+    uniform float night,warm,blue;
     uniform vec3 haze;
     void main(){
       vec3 d=normalize(v);
@@ -99,6 +111,7 @@ export class Atmosphere {
       vec3 raw=texture2D(sky,uv).rgb;
       vec3 c=raw/(raw+.88);
       c=mix(c*vec3(.66,.94,1.19),c*vec3(1.16,.81,.57),warm*(1.-smoothstep(.11,.44,d.y)*.62));
+      c=mix(c,vec3(.077,.32,.72)+raw*.109,blue*.84);
       c=mix(c,vec3(.011,.021,.074)+.014*c,night*night);
       c=mix(c,haze, .60*exp(-max(0.,d.y)*6.));
       vec4 ridge=texture2D(range,vec2(fract(u+.5/2048.),.5));
@@ -166,13 +179,13 @@ export class Atmosphere {
     this.sun.shadow.camera.far = 185
     this.sun.shadow.camera.updateProjectionMatrix()
     this.sun.shadow.mapSize.set(1024, 1024)
+    this.sun.shadow.radius = 2.1
     this.sun.shadow.normalBias = 0.032
     this.sun.shadow.bias = -0.00024
     this.distanceHaze.renderOrder = -90
     scene.add(this.ambient, this.sun, this.sun.target, this.dome, this.distanceHaze)
   }
-  update(p: Point, time: Time, dt: number, quality: number, cam: T.Camera) {
-    this.uniforms.ray.value.copy(cam.projectionMatrixInverse)
+  update(p: Point, time: Time, dt: number, quality: number) {
     if (distance(p, this.last) > 450) {
       this.last = { x: p.x, y: p.y }
       this.profile.image.data!.set(horizonProfile(p))
@@ -182,6 +195,7 @@ export class Atmosphere {
     this.first = false
     const lerp = (a: number, b: number) => a + (b - a) * f
     const light = lighting[time]
+    this.uniforms.blue.value = lerp(this.uniforms.blue.value, time === 'Daylight' ? 1 : 0)
     this.night = this.uniforms.night.value = lerp(this.night, light.night)
     this.uniforms.warm.value = lerp(this.uniforms.warm.value, light.saturation)
     this.fog.color.lerp(this.t.setHex(light.fog), f)
@@ -192,7 +206,7 @@ export class Atmosphere {
     this.ambient.intensity = lerp(this.ambient.intensity, light.sky)
     this.sun.color.lerp(this.t.setHex(light.sun), f)
     this.sun.intensity = lerp(this.sun.intensity, light.direct)
-    const [x, y, z] = solarDirection(toGeo(p), solarTimes[time])
+    const [x, y, z] = solarDirection(toGeo(p), solarTimes[time], time === 'Daylight' ? pilotDate : undefined)
     const size = [512, 1024, 1536, 2048][quality]
     if (size !== this.sun.shadow.mapSize.x) {
       this.sun.shadow.map?.dispose()

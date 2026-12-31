@@ -1,0 +1,90 @@
+[
+  {
+    "id": "front",
+    "s": 141,
+    "r": -2.7,
+    "eye": 1.64,
+    "heading": 352,
+    "pitch": 11.5,
+    "roll": 0,
+    "fov": 41,
+    "width": 960,
+    "height": 540,
+    "lighting": "Daylight",
+    "lat": 40.183826209014406,
+    "lng": 44.51121097831521,
+    "quality": "Medium",
+    "altitude": 1002.0176647220098,
+    "terrain": 1000.3776647220099,
+    "buffer": [
+      960,
+      540
+    ]
+  },
+  {
+    "id": "portal",
+    "s": 147.6,
+    "r": -20,
+    "eye": 1.62,
+    "heading": 349,
+    "pitch": 27,
+    "roll": 0,
+    "fov": 41,
+    "width": 960,
+    "height": 540,
+    "lighting": "Daylight",
+    "lat": 40.1839749079626,
+    "lng": 44.511113460464586,
+    "quality": "Medium",
+    "altitude": 1002.2621642163191,
+    "terrain": 1000.6421642163191,
+    "buffer": [
+      960,
+      540
+    ]
+  },
+  {
+    "id": "axis",
+    "s": 91,
+    "r": -5.37,
+    "eye": 1.65,
+    "heading": 42.4,
+    "pitch": 1.18,
+    "roll": 0,
+    "fov": 13.1,
+    "width": 960,
+    "height": 593,
+    "lighting": "Daylight",
+    "lat": 40.18351132183265,
+    "lng": 44.51079063342105,
+    "quality": "Medium",
+    "altitude": 1001.0053586857638,
+    "terrain": 999.3553586857638,
+    "buffer": [
+      960,
+      593
+    ]
+  },
+  {
+    "id": "pushkin",
+    "s": 94,
+    "r": 0.34,
+    "eye": 1.39,
+    "heading": 42.5,
+    "pitch": -2,
+    "roll": 0,
+    "fov": 49,
+    "width": 960,
+    "height": 540,
+    "lighting": "Daylight",
+    "lat": 40.183496532760124,
+    "lng": 44.51086395727436,
+    "quality": "Medium",
+    "altitude": 1000.7801027982373,
+    "terrain": 999.3901027982373,
+    "buffer": [
+      960,
+      540
+    ]
+  }
+]

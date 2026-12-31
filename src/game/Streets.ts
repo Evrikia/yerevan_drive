@@ -1,3 +1,4 @@
+import { RoadReflection } from './RoadReflection'
 import * as T from 'three'
 import { structures } from './Structures'
 import { distance, type Point } from '../map/Coordinates'
@@ -114,6 +115,29 @@ class Materials {
       c.fill()
     }),
   })
+  throughRight = new T.MeshLambertMaterial({
+    side: T.DoubleSide,
+    alphaTest: 0.38,
+    map: painted((c) => {
+      c.fillStyle = '#d6d2c3'
+      c.fill(
+        new Path2D(
+          'M82 0 L6 88 L63 61 V251 H101 V164 L168 118 H188 L160 147 L252 105 L164 65 L189 94 H154 L101 130 V61 L156 88 Z',
+        ),
+      )
+    }),
+  })
+  signalStop = new T.MeshBasicMaterial()
+  signalWait = new T.MeshBasicMaterial()
+  signalGo = new T.MeshBasicMaterial()
+  shelter = new T.MeshStandardMaterial({
+    color: 0x799698,
+    transparent: true,
+    opacity: 0.44,
+    roughness: 0.15,
+    metalness: 0.38,
+    depthWrite: false,
+  })
   pool = new T.MeshBasicMaterial({
     map: painted((c) => {
       const grad = c.createRadialGradient(128, 128, 0, 128, 128, 128)
@@ -159,7 +183,7 @@ class Materials {
       c.stroke()
     }),
   })
-  constructor() {
+  constructor(reflection: RoadReflection) {
     this.paint.onBeforeCompile = (s) => {
       s.fragmentShader = s.fragmentShader.replace(
         '#include <map_fragment>',
@@ -174,11 +198,23 @@ class Materials {
     const worn = texture('asphalt_02')
     this.asphalt.onBeforeCompile = (shader) => {
       shader.uniforms.wornRoad = { value: worn }
+      shader.uniforms.roadFilm = reflection.film
+      shader.uniforms.reflectedScene = reflection.image
+      shader.uniforms.reflectedProjection = reflection.project
+      shader.uniforms.reflectStrength = reflection.strength
+      shader.vertexShader =
+        'varying vec3 roadPosition;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n roadPosition=position;',
+        )
+
       shader.fragmentShader =
-        'uniform sampler2D wornRoad;\n' +
-        shader.fragmentShader.replace(
-          '#include <map_fragment>',
-          `
+        'varying vec3 roadPosition;uniform sampler2D wornRoad,reflectedScene;uniform float roadFilm,reflectStrength; uniform mat4 reflectedProjection;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `
     #include <map_fragment>
     vec3 alt=texture2D(wornRoad, vMapUv*1.46).rgb;
     float macro=texture2D(map,vMapUv*.221).r;
@@ -195,8 +231,40 @@ class Materials {
     float cut=step(.94,k)*(1.-smoothstep(-aa,aa,sd));
     float seam=step(.94,k)*(1.-smoothstep(.001,.004+aa,abs(sd)));
     diffuseColor.rgb*=1.-.26*cut-.29*seam;
+    vec2 local=roadPosition.xz*vec2(1.,-1.)-vec2(-211.42,587.36);
+    vec2 avenue=mat2(.67568,.73719,.73719,-.67568)*local;
+    float strip=(1.-smoothstep(144.,149.,abs(avenue.x-146.75)))*(1.-smoothstep(10.9,11.6,abs(avenue.y+5.5)));
+    float lane=abs(fract((avenue.y-.28-.117*sin(avenue.x*.056))/3.8+.5)-.5)*3.8;
+    float tracks=1.-smoothstep(.08,.47,abs(lane-.78));
+    float grit=texture2D(map,vMapUv*5.73).g;
+    float wetness=roadFilm*strip*clamp(.49+macro*4.1-.26*tracks-.21*cut,.24,1.);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(1.49,1.38,1.23)*(.97+grit*.65-tracks*.121),strip)*(1.-wetness*.56);
    `,
-        )
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `
+        #include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.093+grit*.36,wetness);
+      `,
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `
+        if(wetness>.02){
+          float fres=pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),3.);
+          vec3 wetLight=vec3(.12,.155,.19);
+          if(reflectStrength>.5){
+            vec4 projected=reflectedProjection*vec4(roadPosition,1.);
+            vec2 coord=projected.xy/projected.w*.5+.5;
+            coord+=vec2(alt.r-.12,grit-.12)*vec2(.015,.061);
+            wetLight=texture2D(reflectedScene,clamp(coord,.002,.998)).rgb;
+          }
+          outgoingLight=mix(outgoingLight,wetLight,wetness*(.11+.37*fres)*(1.-smoothstep(26.,88.,length(vViewPosition))));
+        }
+        #include <opaque_fragment>
+      `,
+          )
     }
     this.asphalt.userData.extra = worn
   }
@@ -245,7 +313,19 @@ function fixtures(group: T.Group, m: Materials, items: Detail[]) {
     basis.position.set(q.x, elevation(q.x, q.y), -q.y)
     basis.rotation.y = -a
     basis.updateMatrix()
-    if (kind === 'light') {
+    if (kind === 'suspended') {
+      add('box', m.steel, 0, 6.58, 0, 0.06, 0.89, 0.06)
+      add('box', m.steel, 0, 5.79, 0, 0.51, 1.42, 0.32)
+      for (const [i, bulb] of [m.signalStop, m.signalWait, m.signalGo].entries()) {
+        add('box', m.steel, 0, 6.39 - 0.398 * i, 0.25, 0.38, 0.043, 0.31)
+        add('lamp', bulb, 0, 6.19 - 0.398 * i, 0.177, 0.151, 0.151, 0.045)
+      }
+    } else if (kind === 'avenueLamp') {
+      add('box', m.steel, 0, 6.34, 0, 0.46, 0.16, 0.73)
+      add('lamp', m.led, 0, 6.25, 0, 0.192, 0.086, 0.323)
+      add('box', m.steel, 0, 6.81, 0, 0.037, 0.84, 0.037)
+      add('pool', m.pool, 0, 0.14, 0, 10, 1, 13)
+    } else if (kind === 'light') {
       add('pole', m.steel, 0, 3.55, 0, 0.093, 7.3, 0.093)
       add('pole', m.steel, 0, 0.68, 0, 0.2, 1.32, 0.2)
       for (const y of [1.21, 5.65, 6.89]) add('pole', m.brass, 0, y, 0, 0.14, 0.13, 0.14)
@@ -269,6 +349,9 @@ function fixtures(group: T.Group, m: Materials, items: Detail[]) {
       add('box', m.cream, 0, 0.77, 0, 0.14, 0.27, 3.15)
     } else if (kind === 'bus_stop') {
       for (const x of [-1.45, 1.45]) add('box', m.steel, x, 1.26, 0, 0.081, 2.6, 0.083)
+      add('box', m.shelter, 0, 1.37, -0.34, 2.87, 2.28, 0.062)
+      for (const x of [-1.45, 1.45]) add('box', m.shelter, x, 1.35, 0.12, 0.056, 2.22, 0.95)
+      for (const y of [0.24, 1.03, 2.49]) add('box', m.steel, 0, y, -0.32, 2.94, 0.055, 0.08)
       add('box', m.blue, 0, 2.61, 0, 3.5, 0.16, 1.46)
       add('box', m.brass, 0, 0.54, 0, 2.7, 0.12, 0.5)
       add('box', m.steel, 0, 0.3, 0, 1.8, 0.6, 0.15)
@@ -300,7 +383,9 @@ function clear(g: T.Group) {
 }
 export class Streets {
   readonly group = new T.Group()
-  readonly mats = new Materials()
+  readonly reflection = new RoadReflection()
+  readonly mats = new Materials(this.reflection)
+  private cycle = 0
   private lowGround = new T.MeshLambertMaterial({ map: this.mats.ground.map, color: 0xb7b0a6 })
   private worker = new Worker(new URL('./road.worker.ts', import.meta.url), { type: 'module' })
   private center: Point = { x: Infinity, y: Infinity }
@@ -319,7 +404,11 @@ export class Streets {
       this.quality = -1
     }
   }
-  update(p: Point, quality: number, night: number) {
+  update(p: Point, quality: number, night: number, dt = 0) {
+    this.cycle = (this.cycle + dt) % 50
+    this.mats.signalGo.color.setHex(this.cycle < 28 ? 0x32ff92 : 0x123532)
+    this.mats.signalWait.color.setHex(this.cycle >= 28 && this.cycle < 31 ? 0xffb422 : 0x2d261c)
+    this.mats.signalStop.color.setHex(this.cycle >= 31 ? 0xff3423 : 0x2d1715)
     this.mats.pool.opacity = night * 0.84
     this.mats.pool.visible = night > 0.1
     this.mats.led.color.setRGB(1 + night * 3, 0.78 + night * 2, 0.46 + night)
@@ -383,7 +472,7 @@ export class Streets {
           z = v[i + 2]
         v[i + 1] = elevation(x, y) + z
         v[i + 2] = -y
-        if (key === 'arrow' || key === 'drain' || key === 'cover') {
+        if (key === 'throughRight' || key === 'arrow' || key === 'drain' || key === 'cover') {
           const n = (i / 3) % 6
           uv[u] = n === 2 || n === 3 || n === 5 ? 1 : 0
           uv[u + 1] = n === 0 || n === 2 || n === 3 ? 1 : 0
@@ -413,6 +502,7 @@ export class Streets {
     fixtures(this.group, this.mats, batch.details)
   }
   dispose() {
+    this.reflection.dispose()
     this.worker.terminate()
     this.cheap.forEach((m) => m.dispose())
     clear(this.group)

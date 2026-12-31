@@ -2,6 +2,8 @@
 
 A single-player, browser-based driving game on Yerevan's mapped streets. Start at Republic Square, explore twelve districts, or jump to eight landmark areas including Zvartnots arrivals. No account, location access, API key, or game server is required.
 
+**Mashtots pilot** · Open `/?pilot=1` on your game server or use **B → Mashtots Avenue** after starting. Drive northeast through Pushkin Street. Try **K** for the cockpit, **N** for wet pavement and **F** for frame rate. Medium or higher enables dynamic wet reflections and the street lighting pass. [Side-by-side review and missing references](docs/mashtots/README.md)
+
 ![Republic Square opening view](docs/reconstruction/places/opening.jpg)
 
 **December 2026 reconstruction** · [Results, coverage and limitations](RECONSTRUCTION.md) · [Driver footage](docs/reconstruction/drive.mp4) · [Street inventory](audit/summary.json) · [Historical photographs](audit/references.json)
@@ -28,6 +30,9 @@ Open the URL printed by Vite. Press **Start Driving** or Enter. The bundled terr
 | Accelerate, brake and hold to reverse | W/S or ↑/↓ | Gas / Brake |
 | Steer, drift | A/D or ←/→, Space | Arrows / Drift |
 | Chase, overview, hood | C | Camera |
+| Cockpit and rear-view mirror | K | Pause menu |
+| Dry or wet asphalt on the pilot | N | Pause menu |
+| Display FPS and actual rendering resolution | F | Pause menu |
 | Driver view, hide instruments | I, U | Pause menu |
 | Headlights, horn, sound | L, hold H, M | Lamp, hold horn, speaker |
 | Recover, toggle mini-map | R, V | Reset, tap map or use Settings |

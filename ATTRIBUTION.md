@@ -40,7 +40,7 @@ See `package-lock.json` for exact versions. Three.js is MIT, MapLibre GL JS is B
 
 [Photo manifest](audit/references.json) · [Camera estimates](audit/views.json) · [Capture metadata](docs/reconstruction/survey/cameras.json)
 
-The files below are unmodified Wikimedia Commons thumbnails. Names identify their local copies. Publication times refer to the original Commons upload, in UTC. The camera time zone is unverified. The historical files are included in the source and offline comparison viewer only. No personal images, license plates or photographic pixels from these references appear in any game material.
+The files below are Wikimedia Commons thumbnails with pedestrian and vehicle regions blurred. Each manifest preserves the original thumbnail digest and records the privacy mask and new digest. Names identify their local copies. Publication times refer to the original Commons upload, in UTC. The camera time zone is unverified. The historical files are included in the source and offline comparison viewer only. No personal images, license plates or photographic pixels from these references appear in any game material.
 
 | File and Commons page | Author | Capture date | Published | License |
 | --- | --- | --- | --- | --- |
@@ -58,3 +58,19 @@ The derived street inventory, coverage table, gap list and map are © [OpenStree
 ## Reproducing the materials
 
 The [material manifest](scripts/materials.json) lists the exact public asset URL, license, local name and SHA-256 for all 17 bundled source images. Run `python3 scripts/materials.py` to verify existing files. Add `--restore` to fetch only missing CC0 originals. A checksum mismatch stops restoration, and local edits are preserved. Run `node scripts/prefilter.mjs` to derive the separate reflection map. The developer photo manifest records the hashes of the four archived thumbnails.
+
+
+## Mashtots Avenue pilot
+
+[Historical photo register](audit/mashtots.json) · [Building register](docs/mashtots/buildings.csv) · [Pilot cameras](audit/pilot.json) · [Results](docs/mashtots/README.md)
+
+The six photographs of **27 Mesrop Mashtots Avenue** were taken by **Armineaghayan** on 11 September 2015, uploaded to Wikimedia Commons that day, and licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). File pages for each image appear below. The legible number 27 identifies the building entrance. No camera positions for this series were supplied. The model uses geometric observations. Its surfaces contain no extracted photographs.
+
+- [Red stone and stair glazing](https://commons.wikimedia.org/wiki/File:%D5%84%D5%A5%D5%BD%D6%80%D5%B8%D5%BA_%D5%84%D5%A1%D5%B7%D5%BF%D5%B8%D6%81%D5%AB_%D5%BA%D5%B8%D5%B2._27,_ArmAg_(4).JPG) at 13:18:37. Visual observation only. Original not redistributed.
+- [Oblique from Pushkin, historic shopfronts, balconies and trees](https://commons.wikimedia.org/wiki/File:%D5%84%D5%A5%D5%BD%D6%80%D5%B8%D5%BA_%D5%84%D5%A1%D5%B7%D5%BF%D5%B8%D6%81%D5%AB_%D5%BA%D5%B8%D5%B2._27,_ArmAg_(2).JPG) at 13:17:16. Comparison copy under CC BY-SA 4.0, pedestrian and vehicle band blurred
+- [Masonry around the stairwell](https://commons.wikimedia.org/wiki/File:%D5%84%D5%A5%D5%BD%D6%80%D5%B8%D5%BA_%D5%84%D5%A1%D5%B7%D5%BF%D5%B8%D6%81%D5%AB_%D5%BA%D5%B8%D5%B2._27,_ArmAg_(5).JPG) at 13:18:46. Visual observation only. Original not redistributed.
+- [27 transom, panel and right jamb](https://commons.wikimedia.org/wiki/File:%D5%84%D5%A5%D5%BD%D6%80%D5%B8%D5%BA_%D5%84%D5%A1%D5%B7%D5%BF%D5%B8%D6%81%D5%AB_%D5%BA%D5%B8%D5%B2._27,_ArmAg_(6).JPG) at 13:19:16. Visual observation only. Original not redistributed.
+- [Portal arch, balcony underside, wires and clipped directional sign](https://commons.wikimedia.org/wiki/File:%D5%84%D5%A5%D5%BD%D6%80%D5%B8%D5%BA_%D5%84%D5%A1%D5%B7%D5%BF%D5%B8%D6%81%D5%AB_%D5%BA%D5%B8%D5%B2._27,_ArmAg_(7).JPG) at 13:19:38. Comparison copy under CC BY-SA 4.0, resized and recompressed, no visible people or vehicles
+- [Second oblique view with bus and crossing](https://commons.wikimedia.org/wiki/File:%D5%84%D5%A5%D5%BD%D6%80%D5%B8%D5%BA_%D5%84%D5%A1%D5%B7%D5%BF%D5%B8%D6%81%D5%AB_%D5%BA%D5%B8%D5%B2._27,_ArmAg.JPG) at 13:17:04. Visual observation only. Original not redistributed.
+
+The two comparison copies in `audit/photos` remain under CC BY-SA 4.0. Preserve creator names, source and license links, the changes above and the same license when redistributing adaptations. The 2018 axial view is by Yerevantsi, CC0, credited above. Screenshots are from the local Three.js game. Road, address, building and fixture data are © OpenStreetMap contributors under ODbL 1.0. See the terrain, HDR and material credits above. The pilot ships without external commercial names or logos on its storefronts. The comparison photos may show historic advertising, partially visible shop signs and vehicle emblems. See the [review list](docs/mashtots/README.md) before considering brand placement. No Google, Yandex or third-party game content was extracted.

@@ -54,9 +54,18 @@ if (process.env.LIVE_CURL) {
     }
   })
 }
-const goto = 'http://127.0.0.1:' + port + base
+const pilot = mode === 'pilot' || mode === 'pilot-bench'
+if (pilot) await page.route('https://tiles.openfreemap.org/**', (r) => r.abort())
+const goto = 'http://127.0.0.1:' + port + base + (pilot ? '?pilot=1' : '')
 await page.addInitScript(
-  (q) => localStorage.setItem('yerevan-drive:v1', JSON.stringify({ quality: q })),
+  (q) =>
+    localStorage.setItem(
+      'yerevan-drive:v1',
+      JSON.stringify({
+        quality: q,
+        ...(location.search.includes('pilot=1') ? { muted: true, time: 'Morning' } : {}),
+      }),
+    ),
   quality,
 )
 const wait = () =>
@@ -100,7 +109,98 @@ try {
   await page.keyboard.press('Enter')
   await page.waitForFunction(() => window.drive.playing())
   await page.waitForTimeout(1500)
-  if (mode === 'speed') {
+  if (mode === 'pilot') {
+    await settle()
+    if (!process.env.CAMERAS_ONLY) {
+      const snaps = await page.evaluate(async () => {
+        const d = window.drive
+        const shot = () =>
+          new Promise((resolve) => {
+            function save() {
+              d.map.once('render', () => {
+                const frame = d.layer.frame
+                if (!frame || d.camera.reset || frame.driver !== d.camera.driver) return save()
+                resolve(d.map.getCanvas().toDataURL('image/jpeg', 0.96))
+              })
+            }
+            requestAnimationFrame(save)
+          })
+        const key = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+        const chase = await shot()
+        key('KeyN')
+        const wet = await shot()
+        if (!d.layer.frame.wet) throw Error('wet road control failed')
+        key('KeyN')
+        key('KeyI')
+        const road = await shot()
+        key('KeyK')
+        const cockpit = await shot()
+        if (!d.layer.frame.cockpit || !d.layer.cockpit?.mirror.texture) throw Error('cockpit inactive')
+        key('KeyC')
+        if (d.camera.driver) throw Error('camera did not reset')
+        return { chase, wet, road, cockpit }
+      })
+      for (const [name, data] of Object.entries(snaps)) {
+        writeFileSync(folder + '/' + name + '.jpg', Buffer.from(data.split(',')[1], 'base64'))
+        console.log('saved', name)
+      }
+    }
+    const views = JSON.parse(readFileSync('audit/pilot.json', 'utf8'))
+    const metadata = []
+    for (const view of views) {
+      if (process.env.ONLY && !process.env.ONLY.split(',').includes(view.id)) continue
+      await page.setViewportSize({ width: view.width, height: view.height })
+      const result = await page.evaluate(async (v) => {
+        const { atStation } = await import('/src/game/Mashtots.ts')
+        const { toGeo } = await import('/src/map/Coordinates.ts')
+        const { observe } = await import('/audit/observe.js')
+        return observe({ ...v, ...toGeo(atStation(v.s, v.r)) })
+      }, view)
+      writeFileSync(folder + '/' + view.id + '.jpg', Buffer.from(result.frame.split(',')[1], 'base64'))
+      metadata.push(result.metadata)
+      console.log('observed', view.id, result.metadata)
+    }
+    writeFileSync(folder + '/cameras.json', JSON.stringify(metadata, null, 2))
+  } else if (mode === 'pilot-bench') {
+    await settle()
+    await page.keyboard.press('KeyF')
+    await page.keyboard.down('w')
+    const report = await page.evaluate(
+      async (duration) => {
+        const d = window.drive,
+          canvas = d.map.getCanvas(),
+          gl = canvas.getContext('webgl2')
+        const ext = gl.getExtension('WEBGL_debug_renderer_info')
+        const render = () => new Promise((resolve) => d.map.once('render', () => resolve(performance.now())))
+        let last = await render()
+        const start = last,
+          first = d.game.current.distance,
+          times = []
+        do {
+          const t = await render()
+          times.push(t - last)
+          last = t
+        } while (last - start < duration || times.length < 6)
+        times.sort((a, b) => a - b)
+        return {
+          durationMs: last - start,
+          frames: times.length,
+          meanFPS: (times.length * 1000) / (last - start),
+          p95ms: times[Math.ceil(times.length * 0.95) - 1],
+          buffer: [canvas.width, canvas.height],
+          renderer: gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+          travelMetres: d.game.current.distance - first,
+          stats: d.layer.stats(),
+        }
+      },
+      Number(process.env.DURATION || 30000),
+    )
+    await page.keyboard.up('w')
+    const data = { browser: browser.version(), quality, width, height, ...report }
+    console.log(data)
+    assert.ok(report.travelMetres > 0)
+    writeFileSync(folder + '/pilot-benchmark.json', JSON.stringify(data, null, 2))
+  } else if (mode === 'speed') {
     await page.evaluate(() => window.drive.travel({ x: -211.42, y: 587.36 }, Math.atan2(400.49, 437.68)))
     await wait()
     await action('driver')

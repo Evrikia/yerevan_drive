@@ -1,3 +1,4 @@
+import { pilotHeading, pilotOrigin, onPilot } from './game/Mashtots'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
 import { HUD, el } from './ui/HUD'
@@ -20,12 +21,46 @@ const prefs = load(),
   world = new WorldIndex(),
   hud = new HUD(prefs, world),
   audio = new AudioEngine()
+const pilotStart = new URLSearchParams(location.search).get('pilot') === '1'
+if (pilotStart) prefs.time = 'Daylight'
 const pins = landmarks.map(toPoint)
 const game = new GameLoop(world, { x: 0, y: 0, heading: 0 })
 const listeners = new AbortController(),
   opts = { signal: listeners.signal }
 let engine: MapEngine, layer: ThreeLayer, camera: CameraController
 let readyToRender = false
+let wet = false,
+  cockpit = false
+const fpsDisplay = document.createElement('output')
+fpsDisplay.id = 'performance'
+fpsDisplay.hidden = true
+document.body.appendChild(fpsDisplay)
+let samples = 0,
+  since = 0
+function instrumentation(now: number) {
+  if (fpsDisplay.hidden) return
+  if (!since) {
+    since = now
+    return
+  }
+  samples++
+  if (now - since < 1200) return
+  const canvas = engine.map.getCanvas()
+  fpsDisplay.textContent =
+    ((1000 * samples) / (now - since)).toFixed(1) +
+    ' FPS · ' +
+    canvas.width +
+    ' × ' +
+    canvas.height +
+    ' · ' +
+    ['Low', 'Medium', 'High', 'Ultra'][quality]
+  samples = 0
+  since = now
+}
+function setCabin(value: boolean) {
+  cockpit = value
+  document.body.classList.toggle('cockpit', value)
+}
 let started = false,
   loading = true,
   locked = false,
@@ -130,13 +165,33 @@ function act(key: string) {
     hud.places(game.current)
     sync()
     return
+  } else if (k === 'pilot') {
+    void travel(pilotOrigin, pilotHeading)
+    return
+  } else if (k === 'wet') {
+    wet = !wet
+    if (hud.open) {
+      hud.close()
+      sync()
+    }
+    hud.notify(wet ? 'Wet asphalt · Mashtots pilot' : 'Dry asphalt')
   } else if (k === 'travel') {
     void travel(pins[Number(v)], undefined, Number(v))
     return
-  } else if (k === 'instruments' || k === 'driver') {
+  } else if (k === 'performance') {
+    fpsDisplay.hidden = !fpsDisplay.hidden
+    fpsDisplay.textContent = 'Measuring FPS…'
+    samples = since = 0
+    if (hud.open) {
+      hud.close()
+      sync()
+    }
+    return
+  } else if (k === 'instruments' || k === 'driver' || k === 'cockpit') {
     if (k === 'instruments') document.body.classList.toggle('hide-instruments')
     else {
-      camera.driver = !camera.driver
+      camera.driver = k === 'cockpit' ? !cockpit : cockpit || !camera.driver
+      setCabin(k === 'cockpit' && camera.driver)
       camera.reset = true
     }
     if (hud.open) {
@@ -144,8 +199,10 @@ function act(key: string) {
       sync()
     }
     return
-  } else if (k === 'camera') hud.notify(camera.cycle() + ' camera')
-  else if (k === 'lights') lights = !lights
+  } else if (k === 'camera') {
+    setCabin(false)
+    hud.notify(camera.cycle() + ' camera')
+  } else if (k === 'lights') lights = !lights
   else if (k === 'recover') {
     void travel(game.current, undefined, -1)
     return
@@ -219,7 +276,9 @@ async function travel(p: Point, heading?: number, index?: number) {
     index === -1
       ? 'Finding a clear road'
       : index === undefined
-        ? 'Loading shared location'
+        ? p === pilotOrigin
+          ? 'Loading Mashtots Avenue'
+          : 'Loading shared location'
         : 'Loading ' + landmarks[index].name.split(' /')[0],
   )
   try {
@@ -237,7 +296,11 @@ async function travel(p: Point, heading?: number, index?: number) {
     layer.ready = false
     if (index != null && index >= 0 && !prefs.found.includes(index)) prefs.found.push(index)
     el('pin').textContent =
-      index != null && index >= 0 ? landmarks[index].name.split(' /')[0] : 'Shared location'
+      index != null && index >= 0
+        ? landmarks[index].name.split(' /')[0]
+        : onPilot(p, 1)
+          ? 'Mashtots Avenue · Pilot'
+          : 'Shared location'
     if (heading !== undefined && distance(pose, p) > 1) hud.notify('Moved to a nearby clear street')
   } catch {
     if (ticket !== revision) return
@@ -326,6 +389,9 @@ function tick(now: number) {
     model: prefs.model,
     hood: started && (camera.mode === 2 || camera.driver),
     driver: started && camera.driver,
+    wet,
+    driving: active,
+    cockpit: started && cockpit,
     headlights: lights,
     time: prefs.time,
     quality,
@@ -375,13 +441,18 @@ async function init() {
     try {
       layer = new ThreeLayer(world, prefs.model)
       map.addLayer(layer)
+      if (!camera) map.on('render', () => instrumentation(performance.now()))
       el('alert').hidden = true
       if (!camera) {
         camera = new CameraController(map, world)
         adjust()
         frame = requestAnimationFrame(tick)
       }
-      const pose = ready ? game.safe : shared(location.href)
+      const pose = ready
+        ? game.safe
+        : pilotStart
+          ? { ...pilotOrigin, heading: pilotHeading }
+          : shared(location.href)
       if (pose === null) hud.notify('Invalid location · Starting at Republic Square')
       if (pose) void travel(pose, pose.heading)
       else void travel(pins[0], undefined, 0)
@@ -431,6 +502,7 @@ function dispose() {
   cancelAnimationFrame(frame)
   revision++
   listeners.abort()
+  fpsDisplay.remove()
   audio.dispose()
   input.dispose()
   world.dispose()

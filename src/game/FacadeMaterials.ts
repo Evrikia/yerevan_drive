@@ -245,9 +245,10 @@ export class FacadeMaterials {
       ...shared,
       map: atlas,
       alphaTest: 0.3,
-      roughness: 0.33,
-      metalness: 0.16,
+      roughness: 0.22,
+      metalness: 0.27,
     })
+    this.window.envMapIntensity = 1.38
     this.light = this.window.clone()
     this.light.emissive.setHex(0xffae53)
     this.light.emissiveMap = atlas
@@ -257,7 +258,20 @@ export class FacadeMaterials {
     this.lowLight = this.lowWindow.clone()
     this.lowLight.emissive.setHex(0xffae53)
     this.lowLight.emissiveMap = atlas
-    this.tree = new THREE.MeshLambertMaterial({ ...shared, map: leaves, alphaTest: 0.22 })
+    this.tree = new THREE.MeshLambertMaterial({ ...shared, map: leaves, alphaTest: 0.31 })
+    // Vary the illumination within each cluster rather than lighting each
+    // crisscrossed leaf card as an opaque sheet.
+    this.tree.onBeforeCompile = (s) => {
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+        vec3 leaf=diffuseColor.rgb;
+        float speckle=texture2D(map,fract(vMapUv*3.26)).a;
+        outgoingLight=mix(outgoingLight,leaf*(.65+speckle*.62)*length(irradiance)*.32,.48);
+        #include <opaque_fragment>
+      `,
+      )
+    }
   }
   setQuality(q: number) {
     if (q === this.quality) return

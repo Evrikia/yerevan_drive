@@ -1,3 +1,4 @@
+import { atStation, onPilot, pilotHeading, pilotLength, station } from './Mashtots'
 import Clipper from 'clipper-lib'
 import { ShapeUtils, Vector2 } from 'three'
 import { distance, offset, type Point } from '../map/Coordinates'
@@ -45,12 +46,13 @@ export type SurfaceName =
   | 'gravel'
   | 'drain'
   | 'arrow'
+  | 'throughRight'
   | 'walkway'
   | 'cover'
 export type Detail = {
   point: Point
   a: number
-  kind: 'light' | 'bus_stop' | 'traffic_signals' | 'bridge' | 'sign'
+  kind: 'light' | 'bus_stop' | 'traffic_signals' | 'bridge' | 'sign' | 'suspended' | 'avenueLamp'
 }
 export type RoadInput = { p: Point; roads: Road[]; areas: Area[]; objects: StreetObject[]; radius: number }
 export type RoadBatch = { layers: Partial<Record<SurfaceName, Float32Array>>; details: Detail[] }
@@ -132,6 +134,11 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
     byWidth.get(road.width)!.push(points)
   }
   for (const [w, lines] of byWidth) pavement.push(...outline(lines, w / 2, false))
+  // Cover sub-metre seams between the two separately mapped one-way
+  // carriageways. The historical photo shows paint across continuous asphalt.
+  const avenue = roads.some((road) => road.id === '307787275' || road.id === '135473434')
+  const divider = (s: number) => atStation(s, -5.68 + 0.47 * Math.max(0, 1 - Math.abs(s - 134) / 150))
+  if (avenue) pavement.push(...outline([[0, 134, pilotLength].map((s) => toInt(divider(s)))], 0.63, false))
   const drive = cut(pavement)
   const edges = paths(drive)
   fill(drive, 'asphalt', 0)
@@ -192,6 +199,44 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
       v3 = offset(B, left, -width / 2)
     data(kind).push(v0.x, v0.y, h, v2.x, v2.y, h, v1.x, v1.y, h, v1.x, v1.y, h, v2.x, v2.y, h, v3.x, v3.y, h)
   }
+  if (avenue) {
+    for (const [first, last] of [
+      [0, 120.5],
+      [152.5, pilotLength],
+    ]) {
+      for (let s = first; s < last; s += 2) {
+        const len = Math.min(2, last - s),
+          q = divider(s + len / 2)
+        if (distance(q, p) > r) continue
+        for (const side of [-1, 1])
+          rect(
+            'paint',
+            offset(q, pilotHeading + Math.PI / 2, side * 0.134),
+            pilotHeading,
+            0.113,
+            len + 0.006,
+            0.016,
+          )
+      }
+    }
+    for (const sign of [1, -1]) {
+      const angle = pilotHeading + (sign === 1 ? 0 : Math.PI)
+      const lateral = sign === 1 ? 0.44 : -11.02
+      const stop = atStation(sign === 1 ? 119.7 : 153.2, lateral)
+      if (distance(stop, p) > r) continue
+      rect('paint', stop, angle, 10.83, 0.39, 0.017)
+      // OSM 307787275 and 379701520, through|through|through;right.
+      for (const lane of [-1, 0, 1])
+        rect(
+          lane === 1 ? 'throughRight' : 'arrow',
+          offset(offset(stop, angle, -10.5), angle + Math.PI / 2, lane * 3.8),
+          angle,
+          lane === 1 ? 1.78 : 1.05,
+          3.8,
+          0.016,
+        )
+    }
+  }
   const exits: Point[] = []
   const pathsByNode = new Map<string, number>()
   for (const road of roads)
@@ -236,6 +281,7 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
           if (end - l < 0.02) continue
           const q = along((l + end) / 2, lane)
           if (distance(q, p) > r || nearJunction(q)) continue
+          if (road.english === 'Mesrop Mashtots Avenue' && k === 0 && onPilot(q)) continue
           if (edge && onStreet(along((l + end) / 2, lane + Math.sign(lane) * 1.1))) continue
           rect('paint', q, a, edge ? 0.122 : 0.155, end - l + 0.012, 0.012)
         }
@@ -244,7 +290,7 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
       for (let d = 12 - (total % interval); d < len; d += interval) {
         if (d < 0) continue
         const mid = along(d)
-        if (distance(mid, p) > r || nearJunction(mid)) continue
+        if (distance(mid, p) > r || nearJunction(mid) || onPilot(mid)) continue
         for (const side of [-1, 1]) {
           const q = along(d, side * (road.width / 2 + 0.8))
           if (
@@ -261,7 +307,13 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
           if (side === 1) rect('drain', along(d, road.width / 2 - 0.22), a, 0.29, 0.58, 0.014)
         }
       }
-      if (len > 41 && road.oneway && lanes > 1 && distance(along(len - 16), p) < r)
+      if (
+        len > 41 &&
+        !onPilot(along(len - 16)) &&
+        road.oneway &&
+        lanes > 1 &&
+        distance(along(len - 16), p) < r
+      )
         for (let j = 0; j < lanes; j++)
           rect('arrow', along(len - 16, road.width * ((j + 0.5) / lanes - 0.5)), a, 1.05, 3.8, 0.013)
       total += len
@@ -296,6 +348,22 @@ export function buildRoads({ p, roads, areas, objects, radius }: RoadInput): Roa
       )
     )
       continue
+    if (onPilot(obj, 2)) {
+      const { r: side } = station(obj)
+      const heading = pilotHeading + (side < -5 ? Math.PI : 0)
+      if (obj.kind === 'traffic_signals') {
+        details.push({ point: obj, kind: 'suspended', a: heading })
+        continue
+      }
+      if (obj.kind === 'street_lamp') {
+        details.push({ point: obj, kind: 'avenueLamp', a: heading })
+        continue
+      }
+      if (obj.kind === 'bus_stop') {
+        details.push({ point: obj, kind: obj.kind, a: heading + Math.PI / 2 })
+        continue
+      }
+    }
     if (obj.kind === 'street_lamp') {
       if (!onStreet(obj)) details.push({ point: obj, kind: 'light', a })
       continue

@@ -20,6 +20,9 @@ const toggles: Record<string, string> = {
   KeyB: 'places',
   KeyV: 'radar',
   KeyI: 'driver',
+  KeyK: 'cockpit',
+  KeyF: 'performance',
+  KeyN: 'wet',
   KeyU: 'instruments',
 }
 export class InputController {

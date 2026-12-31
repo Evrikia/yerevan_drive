@@ -1,4 +1,7 @@
+import { masked, type Wall } from './StreetOcclusion'
 import * as THREE from 'three'
+import { fronts, onPilot, station, atStation } from './Mashtots'
+import { avenueFacade } from './AvenueFacade'
 import { streetEdges } from './StreetEdges'
 import type { Area, WorldIndex } from '../map/WorldIndex'
 import { contains, project } from '../map/WorldIndex'
@@ -144,6 +147,7 @@ function building(m: Massing, a: Area, lod: number) {
     basalt: 0x675e5b,
   }
   const tint =
+    fronts[a.id] ??
     observed[a.id] ??
     (artashisyan ? 0xb07964 : material[a.fabric ?? '']) ??
     (spec ? spec[1] : a.color ? Number.parseInt(a.color.slice(1), 16) : colors[seed % colors.length])
@@ -182,6 +186,7 @@ function building(m: Massing, a: Area, lod: number) {
       const floor =
         a.minHeight || Math.min(0, elevation(A.x, A.y) - datum, elevation(B.x, B.y) - datum) - 0.74
       f.panel(f.len * 0.5, floor, f.len, top - floor, 0, wallColor, m.stone, -1, 0.58)
+      if (fronts[a.id] && avenueFacade(f, a.id, top, a.floors || 1, tint, lod)) continue
       if (spec && !airport) {
         const square = distance(f.at(f.len / 2), { x: 2, y: 0 })
         if (
@@ -266,7 +271,15 @@ function grove(world: WorldIndex, g: THREE.Group, p: Point, q: number, materials
         candidates.push(a)
     }
   const accepted: Point[] = []
-  for (const a of candidates) {
+  for (let a of candidates) {
+    // Several mapped tree rows intersect estimated lane widths. Retain
+    // their station and move only those conflicts to the nearest verge.
+    if (onPilot(a)) {
+      const { s, r } = station(a)
+      const edge = r < 0 ? Math.min(-17.85, r) : Math.max(6.88, r)
+      a = atStation(s, edge)
+      if (accepted.some((t) => distance(t, a) < 2.55)) continue
+    }
     if (distance(p, a) > r || (Math.abs(a.x - 253) < 28 && a.y > 1395 && a.y < 1690)) continue
     if (
       world
@@ -293,7 +306,12 @@ function grove(world: WorldIndex, g: THREE.Group, p: Point, q: number, materials
       if (a.y < 470) continue
       for (let d = 5; d < distance(a, b); d += 10.8) {
         const t = offset(offset(a, angle, d), angle + Math.PI / 2, road.width / 2 + 1.48)
-        if (distance(t, p) > r || accepted.some((k) => distance(t, k) < 5) || world.surface(t) === 'asphalt')
+        if (
+          onPilot(t) ||
+          distance(t, p) > r ||
+          accepted.some((k) => distance(t, k) < 5) ||
+          world.surface(t) === 'asphalt'
+        )
           continue
         if (!world.areas(t, 1).some((v) => v.kind === 'building' && contains(t, v.rings))) accepted.push(t)
       }
@@ -322,7 +340,7 @@ function grove(world: WorldIndex, g: THREE.Group, p: Point, q: number, materials
       3.3,
       3.3,
       -1,
-      0.35,
+      0.59,
     )
   }
   materials.build(g, m)
@@ -338,8 +356,10 @@ function grove(world: WorldIndex, g: THREE.Group, p: Point, q: number, materials
       const tall = R() > 0.83,
         k = R() * 0.5 + 0.68
       const avenue = v.y > 500 && v.y < 1520 && Math.abs(v.x - 0.915 * v.y + 760) < 38
-      const w = k * (avenue ? 1.87 : tall ? 0.71 : 1.29),
-        h = k * (avenue ? 1.69 : tall ? 1.72 : 1.08)
+      const { s, r } = station(v)
+      const small = s > 149 && s < 173 && r < 0 && r > -22
+      const w = k * (small ? 1.37 : avenue ? 2.02 : tall ? 0.71 : 1.29),
+        h = k * (small ? 1.26 : avenue ? 1.93 : tall ? 1.72 : 1.08)
       mat
         .makeRotationY(R() * Math.PI * 2)
         .scale(size.set(w, h, w))
@@ -348,16 +368,41 @@ function grove(world: WorldIndex, g: THREE.Group, p: Point, q: number, materials
       if (mesh.material === materials.tree)
         instances.setColorAt(
           i,
-          color.setHex([0x90ad7e, 0xe3c762, 0xc6cf9d, 0x7aa585, 0xb8c38d][Math.floor(R() * 5)]),
+          color.setHex([0xc4d1a4, 0xebe2a5, 0xe0eab9, 0x97ba95, 0xc9d798][Math.floor(R() * 5)]),
         )
     })
     instances.castShadow = true
     instances.receiveShadow = true
     g.add(instances)
   }
+  const pits = new Massing()
+  for (const pos of accepted) {
+    if (!onPilot(pos)) continue
+    const { s, r: side } = station(pos)
+    const frame = new Face(pits, pos, atStation(s + 1, side))
+    pits.ground(elevation(pos.x, pos.y))
+    frame.box(0, 0, 1.2, 0.145, 0.58, 1.16, 0x48372c)
+    for (const sign of [-1, 1]) {
+      frame.box(0, 0.11, 1.39, 0.073, sign * 0.63 + 0.038, 0.095, 0x968d80)
+      frame.box(sign * 0.65, 0.11, 0.094, 0.073, 0.59, 1.18, 0x968d80)
+    }
+    // Whitewashed trunk bases and low ground planting in the 2015 image.
+    const trunkSeed = random((pos.x * 12535 + pos.y * 73859) | 0)
+    trunkSeed()
+    const radius = (trunkSeed() * 0.5 + 0.68) * (s > 149 && s < 173 && side < 0 ? 1.37 : 2.02) * 0.175
+    frame.column(0, 0.138, radius + 0.008, 0.84, 0, 0xc1bdb1, radius * 0.94, 0, 8)
+    const R = random(Math.round(s * 72))
+    for (let i = 0; i < 12; i++) {
+      const u = R() - 0.5,
+        v = R() - 0.5
+      if (u * u + v * v < 0.14) continue
+      frame.panel(u, 0.142, 0.14, 0.1 + R() * 0.14, v, 0x727939, pits.plants)
+    }
+  }
+  materials.build(g, pits)
 }
 
-type Chunk = { group: THREE.Group; key: string }
+type Chunk = { group: THREE.Group; key: string; bounds: THREE.Box3; distant: boolean }
 export class Architecture {
   readonly group = new THREE.Group()
   private materials = new FacadeMaterials()
@@ -365,7 +410,13 @@ export class Architecture {
   private woods = new THREE.Group()
   private special = new THREE.Group()
   private anchor?: Point
+  private walls: Wall[] = []
   private quality = -1
+  cull(eye: THREE.Vector3) {
+    for (const { group, bounds, distant } of this.chunks.values()) {
+      group.visible = !distant || !this.walls.some((w) => masked(eye, bounds, w))
+    }
+  }
   constructor(private world: WorldIndex) {
     this.group.add(this.woods, this.special)
   }
@@ -375,17 +426,42 @@ export class Architecture {
     this.anchor = { x: p.x, y: p.y }
     this.quality = quality
     this.materials.setQuality(quality)
+    this.walls = []
+    const local = onPilot(p, 60)
     const next = new Map<string, Area[]>()
     const r = [236, 298, 340, 390][quality]
     for (const a of this.world.areas(p, r)) {
       if (a.kind !== 'building' || !a.rings[0]?.length) continue
       const center = middle(a)
-      const x = Math.round(center.x / 132),
-        y = Math.round(center.y / 132)
-      const dist = distance(p, { x: x * 132, y: y * 132 })
+      const grid = local ? 77 : 132
+      const x = Math.round(center.x / grid),
+        y = Math.round(center.y / grid)
+      const dist = distance(p, { x: x * grid, y: y * grid })
+      if (local && fronts[a.id] && !a.minHeight) {
+        const ring = a.rings[0]
+        const datum = elevation(center.x, center.y)
+        for (let i = 0; i < ring.length; i++) {
+          const left = ring[i],
+            right = ring[(i + 1) % ring.length]
+          if (distance(left, right) > 15)
+            this.walls.push({ a: left, b: right, bottom: datum, top: datum + a.height - 0.05 })
+        }
+      }
       if (dist > r + 75 && !monuments[a.id]) continue
-      const tier = dist < [83, 115, 135, 160][quality] ? 2 : dist < [152, 198, 226, 253][quality] ? 1 : 0
-      const id = x + ',' + y + ',' + tier
+      const behindRow = local && !fronts[a.id] && !monuments[a.id] && Math.abs(station(center).r + 5) > 40
+      const tier =
+        fronts[a.id] && distance(center, p) < 108
+          ? 2
+          : behindRow
+            ? dist < 85
+              ? 1
+              : 0
+            : dist < [83, 115, 135, 160][quality]
+              ? 2
+              : dist < [152, 198, 226, 253][quality]
+                ? 1
+                : 0
+      const id = x + ',' + y + ',' + tier + ',' + grid
       if (!next.has(id)) next.set(id, [])
       next.get(id)!.push(a)
     }
@@ -405,7 +481,9 @@ export class Architecture {
       const m = new Massing()
       for (const area of areas) building(m, area, Number(id.split(',')[2]))
       this.materials.build(group, m)
-      this.chunks.set(id, { group, key })
+      const bounds = new THREE.Box3().setFromObject(group)
+      // Keep local shadow casters even if a frontage blocks the eye.
+      this.chunks.set(id, { group, key, bounds, distant: local && Number(id.split(',')[2]) === 0 })
     }
     clearGroup(this.woods)
     grove(this.world, this.woods, p, quality, this.materials)

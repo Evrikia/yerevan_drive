@@ -1,3 +1,6 @@
+import { Cockpit } from './Cockpit'
+import { StreetLens } from './StreetLens'
+import { pilotBlend } from './Mashtots'
 import {
   MercatorCoordinate,
   type CustomRenderMethodInput,
@@ -24,6 +27,8 @@ export class ThreeLayer implements CustomLayerInterface {
   readonly camera = new T.Camera()
   private renderer!: T.WebGLRenderer
   private map!: Map
+  private cockpit?: Cockpit
+  private lens = new StreetLens()
   private skyline = new Sightlines()
   inspect?: (cam: T.Camera) => void
   private car: CarMesh
@@ -40,6 +45,9 @@ export class ThreeLayer implements CustomLayerInterface {
     model: VehicleId
     hood: boolean
     driver: boolean
+    wet: boolean
+    driving: boolean
+    cockpit: boolean
     headlights: boolean
     time: Time
     quality: 0 | 1 | 2 | 3
@@ -106,10 +114,11 @@ export class ThreeLayer implements CustomLayerInterface {
       this.car.group.visible = !this.inspect
       this.inspect?.(camera)
     }
-    this.atmosphere.update(p, time, dt, quality, camera)
+    this.atmosphere.update(p, time, dt, quality)
     const night = this.atmosphere.night
-    this.streets.update(p, quality, night)
+    this.streets.update(p, quality, night, this.frame.driving ? dt : 0)
     this.buildings.update(p, quality, night)
+    this.buildings.cull(camera.position)
     this.skyline.update(p, [236, 298, 340, 390][quality], night)
     this.car.group.position.set(p.x, altitude + 0.006, -p.y)
     this.car.group.rotation.set(
@@ -124,8 +133,29 @@ export class ThreeLayer implements CustomLayerInterface {
     const renderer = this.renderer
     renderer.resetState()
     renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
+    // The optical audit pose can face across the map projection. Its sky
+    // must not inherit terrain depth from the unrelated driving camera.
+    if (this.inspect) renderer.clearDepth()
     renderer.shadowMap.enabled = quality > 0
-    renderer.render(this.scene, camera)
+    const blend = pilotBlend(p)
+    renderer.info.autoReset = false
+    renderer.info.reset()
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.needsUpdate = quality > 0
+    this.streets.reflection.update(
+      renderer,
+      this.scene,
+      camera,
+      this.streets.group,
+      p,
+      quality,
+      this.frame.wet && blend > 0,
+    )
+    this.lens.render(renderer, this.scene, camera, blend, this.frame.driving ? p.speed : 0, night, quality)
+    if (this.frame.cockpit && !this.inspect) {
+      this.cockpit ??= new Cockpit()
+      this.cockpit.render(renderer, this.scene, p, altitude, model, night, headlights, quality)
+    }
     renderer.resetState()
     this.ready = this.streets.ready(p)
   }
@@ -137,6 +167,8 @@ export class ThreeLayer implements CustomLayerInterface {
     this.atmosphere.dispose()
     this.buildings.dispose()
     this.streets.dispose()
+    this.cockpit?.dispose()
+    this.lens.dispose()
     this.skyline.dispose()
     this.renderer?.dispose()
   }

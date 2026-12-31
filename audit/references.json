@@ -14,8 +14,29 @@
     "baselineOffsetM": 7.26,
     "check": "North-east from the centre of the divided avenue. Matenadaran and Mother Armenia align on this axis. Estimated lens from landmark angles. Offset is to the outbound carriageway. The photographer stood near the median.",
     "observations": "Historical canopy, transverse wires, paired centre paint, pale facade, stepped hill and skyline. Crowds and parked cars obscure curbs. An event scene cannot confirm normal traffic or 2026 conditions.",
-    "use": "Unmodified Commons thumbnail for developer comparison. Historical visual cues informed independently modelled greenery and wires.",
-    "sha256": "4dbb793ed523aa07ad70a5d3fabdfa4fb00759a9b3cae096541b54cad81a8302"
+    "use": "Privacy-blurred Commons thumbnail for developer comparison. Historical visual cues informed independently modelled greenery and wires.",
+    "sha256": "521b6bd3411cc6e7e57aa28d57898d7e6586b848a55e35807025fc9b86fdf992",
+    "originalSha256": "4dbb793ed523aa07ad70a5d3fabdfa4fb00759a9b3cae096541b54cad81a8302",
+    "masks": [
+      [
+        0,
+        0.445,
+        1,
+        0.164
+      ],
+      [
+        0.244,
+        0.59,
+        0.13,
+        0.055
+      ],
+      [
+        0.865,
+        0.586,
+        0.135,
+        0.085
+      ]
+    ]
   },
   {
     "file": "street7.jpg",
@@ -31,8 +52,17 @@
     "baselineOffsetM": 2.5,
     "check": "Probable north-east alignment from Bagratunyats. Narrow entrance, bend, apartment flank and small building on left support the direction. Approximate lens from 24 mm equivalent, with unknown crop.",
     "observations": "Purple kiosk on left and raised yellow pipe on right. Footprint assignment uncertain. Road appears wet and parking hides much of the edge. Dimensions and present condition unknown.",
-    "use": "Unmodified Commons thumbnail for developer comparison. Historical visual cues informed original model of kiosk, pipe and wires.",
-    "sha256": "0f5b75d0f9af759be8e9e72a171d3f010796b6eeb67e00b9171be4f66d9ecd43"
+    "use": "Privacy-blurred Commons thumbnail for developer comparison. Historical visual cues informed original model of kiosk, pipe and wires.",
+    "sha256": "caf0c8357ac0d4c2bc62d882c09dd9c1fd1d63829c90036e7b1a02098112f347",
+    "originalSha256": "0f5b75d0f9af759be8e9e72a171d3f010796b6eeb67e00b9171be4f66d9ecd43",
+    "masks": [
+      [
+        0,
+        0.492,
+        0.82,
+        0.265
+      ]
+    ]
   },
   {
     "file": "street2.jpg",
@@ -48,8 +78,17 @@
     "baselineOffsetM": 2.71,
     "check": "Probable north-east alignment. The next camera location is 41 m farther north-east. Apartment row to right and lower buildings to left. Field of view inferred from framing.",
     "observations": "Five levels of dark stone and mixed balcony types on the right. Shops below, suspended wires and low commercial buildings opposite. Vehicles hide curb. Signs and door positions unconfirmed.",
-    "use": "Unmodified Commons thumbnail for developer comparison. Observations inform original geometry and palette. No photographic textures or signage extracted.",
-    "sha256": "30381f63aba009d68a548400a9a9c70fce7cb962703f0fdd3d93090faaa93aca"
+    "use": "Privacy-blurred Commons thumbnail for developer comparison. Observations inform original geometry and palette. No photographic textures or signage extracted.",
+    "sha256": "19bfb0bbb359b61cb735f128b0e0a6b7918ad30ba484607b664b3b65e8613203",
+    "originalSha256": "30381f63aba009d68a548400a9a9c70fce7cb962703f0fdd3d93090faaa93aca",
+    "masks": [
+      [
+        0,
+        0.77,
+        1,
+        0.23
+      ]
+    ]
   },
   {
     "file": "street3.jpg",
@@ -65,7 +104,16 @@
     "baselineOffsetM": 3.14,
     "check": "Second camera on the next way. Same apartment row on the right. Heading and field of view approximate.",
     "observations": "Validation view from the same photographer and walk. Viewed at source screening, so the comparison is neither blind nor independent. The far building, curb and individual balconies differ.",
-    "use": "Unmodified Commons thumbnail used only for evaluation. No model fitting to this view.",
-    "sha256": "6fdf53a9c37cfaba95b34f26a10df179da5a19a33cb61158a5b32088949b7eed"
+    "use": "Privacy-blurred Commons thumbnail used only for evaluation. No model fitting to this view.",
+    "sha256": "bbcc7486fe1ed825e5b726f9fe1cb2527e8ae8a47ef9f11ef9eff426b553f3b1",
+    "originalSha256": "6fdf53a9c37cfaba95b34f26a10df179da5a19a33cb61158a5b32088949b7eed",
+    "masks": [
+      [
+        0,
+        0.532,
+        1,
+        0.354
+      ]
+    ]
   }
 ]
